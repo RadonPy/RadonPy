@@ -865,8 +865,8 @@ class Gromacs:
         if not (stage/'energy.xvg').exists() or not (stage/'completed.json').exists():
             menu = self._command(['energy', '-f', 'run.edr', '-o', 'energy.xvg', '-dp'],
                                  stage, stdin='Potential\n0\n').stdout
-            terms = re.findall(r'(?<!\S)(\d+)\s+(?=[A-Za-z])',
-                               menu.split('Select the terms')[1].split('Last energy frame')[0])
+            terms = re.findall(r'(?<!\S)(\d+)\s+(?=\S)',
+                               menu.split('Select the terms')[1].split('Reading energy frame')[0])
             self._command(['energy', '-f', 'run.edr', '-o', 'energy.xvg', '-dp'],
                           stage, stdin=' '.join(terms)+'\n0\n')
         values, names = read_xvg(stage/'energy.xvg')
