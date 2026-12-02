@@ -1403,6 +1403,8 @@ def gen_monomer_array(n_mon, n, copoly='alt', ratio=[], reac_ratio=[]):
             if len(ratio) != n_mon:
                 utils.radon_print('Inconsistency length of mols and ratio', level=3)
 
+            ratio = np.array(ratio) / np.sum(ratio)
+
             for i, r in enumerate(ratio):
                 tmp = [i]*int(n*r+0.5)
                 mon_array.extend(tmp)
