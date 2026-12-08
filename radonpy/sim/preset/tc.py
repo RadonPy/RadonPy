@@ -664,9 +664,11 @@ class NEMD_MP_Analyze(lammps.Analyze):
             grad_ave = (grad1 + grad2)/2
             r21 = r1**2
             r22 = r2**2
-            if r21 >= threshold_r2_i and r22 >= threshold_r2_i:
-                OK = True
-            grad_data_i.append([OK, grad_ave, grad1, r21, p1, se1, grad2, r22, p2, se2])
+            OK_i = (
+                r21 >= threshold_r2_i
+                and r22 >= threshold_r2_i
+            )
+            grad_data_i.append([OK_i, grad_ave, grad1, r21, p1, se1, grad2, r22, p2, se2])
         grad_data_i_df = pd.DataFrame(grad_data_i,
                             columns=['grad_check', 'grad_ave', 'grad1', 'r21', 'p1', 'se1', 'grad2', 'r22', 'p2', 'se2'])
         grad_data['Tgrad_rate'] = grad_data_i_df['grad_check'].sum() / n_data
@@ -1620,12 +1622,18 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
             length = thermo_df['Lz'].iloc[0]
 
         self.Tgrad_data = self.get_Tgrad_oneway(self.tprof_file, length, init=init, last=last,
-                                      tschunk=tschunk, printout=printout, save=save)
-        self.Qgrad_data = self.calc_heatflux_langevin(thermo_df, init=init, last=last, printout=printout, save=save)
+                                      tschunk=tschunk, printout=printout, save=save_dir)
+        self.Qgrad_data = self.calc_heatflux_langevin(thermo_df, init=init, last=last, printout=printout, save=save_dir)
         self.TC = self.Qgrad_data['Qgrad']/self.Tgrad_data['Tgrad']
 
         prop_data = {'thermal_conductivity': self.TC}
-        conv_data = dict(**self.Tgrad_data, **self.Qgrad_data)
+        
+        T_SD = self.Tgrad_data['T_SD']
+        Tgrad_data = dict(**self.Tgrad_data)
+        del Tgrad_data['T_SD']
+        for i, sd in enumerate(T_SD):
+            Tgrad_data['T_SD_%i' % i] = sd
+        conv_data = dict(**Tgrad_data, **self.Qgrad_data)
 
         if decomp:
             self.TCdecomp_data = self.analyze_decomp(tc=self.TC)
@@ -1642,7 +1650,7 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
 
     def get_Tgrad_oneway(self, temp_file, length, threshold_r2=0.99, threshold_p=1e-7, target_temp=200,
-                         printout=True, save=False, init=100, last=None, tschunk=5):
+                         printout=True, save=None, init=100, last=None, tschunk=5):
         """
         preset.tc.NEMD_Langevin.get_Tgrad_oneway
 
@@ -1720,7 +1728,7 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
         return grad_data
 
 
-    def calc_heatflux_langevin(self, thermo_df, init=0, last=None, langin='v_heatfin', langout='v_heatfout', printout=True, save=False):
+    def calc_heatflux_langevin(self, thermo_df, init=0, last=None, langin='v_heatfin', langout='v_heatfout', printout=True, save=None):
 
         grad1, k1, r1, p1, se1 = stats.linregress(thermo_df['Time'].iloc[init:last]*1e-15, thermo_df[langin].iloc[init:last]*-1)
         r2_1 = r1**2

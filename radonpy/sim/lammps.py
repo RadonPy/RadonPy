@@ -10,6 +10,7 @@ import subprocess
 import os
 import math
 import re
+from uuid import uuid4
 import numpy as np
 from scipy import stats
 import pandas as pd
@@ -218,27 +219,71 @@ class LAMMPS():
         if return_cmd:
             return cmd
 
-        cwd = os.getcwd()
-        os.chdir(self.work_dir)
-        cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
-        with open(output_file, 'a') as fh:
+        cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8', cwd=self.work_dir)
+        with open(os.path.join(self.work_dir, output_file), 'a') as fh:
             fh.write(cmd+'\n')
             fh.write(cp.stdout+'\n')
             fh.write(cp.stderr+'\n')
             fh.write('LAMMPS returncode = %s \n' % (str(cp.returncode)))
 
-        os.chdir(cwd)
-
         return cp
 
 
-    def run(self, md, mol=None, confId=0, input_file=None, output_file=None, last_data=None, last_str=None,
-            omp=0, mpi=0, gpu=0, intel='off', opt='off', kokkos=None):
+    def run(self, md, mol=None, confId=0, input_file=None,
+            output_file=None, last_data=None, last_str=None,
+            omp=0, mpi=0, gpu=0, intel='off', opt='off',
+            kokkos=None):
 
         input_file = input_file if input_file else self.input_file
         output_file = output_file if output_file else self.output_file
         last_data = last_data if last_data else md.write_data
         last_str = last_str if last_str else md.outstr
+
+        # Protect input files and other simulation files
+        protected_paths = {
+            os.path.realpath(os.path.join(self.work_dir, f))
+            for f in (
+                input_file, md.dat_file, output_file,
+                md.log_file, md.rst1_file, md.rst2_file,
+                md.dump_file, md.xtc_file
+            )
+            if f is not None
+        }
+
+        for wf in md.wf:
+            if getattr(wf, 'rerun', False):
+                protected_paths.add(
+                    os.path.realpath(
+                        os.path.join(
+                            self.work_dir, wf.rerun_dump
+                        )
+                    )
+                )
+        
+        # Move previous output files to backup files
+        paths = [
+            os.path.join(self.work_dir, f)
+            for f in (last_data, last_str)
+            if f is not None
+        ]
+
+        resolved_paths = [os.path.realpath(p) for p in paths]
+
+        if (len(set(resolved_paths)) != len(resolved_paths)
+                or protected_paths.intersection(resolved_paths)):
+            utils.radon_print(
+                'Conflicting LAMMPS input/output file paths.',
+                level=3
+            )
+
+        for path in paths:
+            if os.path.isfile(path):
+                backup = f'{path}.bak.{uuid4().hex}'
+                os.rename(path, backup)
+                utils.radon_print(
+                    f'Previous output file moved to {backup}',
+                    level=1
+                )
 
         self.make_input(md, file_name=input_file)
 
@@ -248,16 +293,32 @@ class LAMMPS():
         kwargs = {} if kokkos is None else {'kokkos': kokkos}
         cp = self.exec(input_file=input_file, output_file=output_file, omp=omp, mpi=mpi, gpu=gpu, intel=intel, opt=opt, **kwargs)
 
-        if cp.returncode != 0 and (
-                    (last_data is not None and not os.path.exists(os.path.join(self.work_dir, last_data)))
-                    or (last_str is not None and not os.path.exists(os.path.join(self.work_dir, last_str)))
-                ):
+        if cp.returncode != 0:
             if os.path.isfile(os.path.join(self.work_dir, output_file)):
                 with open(os.path.join(self.work_dir, output_file), 'r') as fh:
                     utils.radon_print('%s' % fh.read())
-            utils.radon_print('Error termination of %s. Input file = %s; Data file = %s; Return code = %i;'
-                % (self.get_name, input_file, md.dat_file, cp.returncode), level=3)
-            return cp.returncode
+            utils.radon_print(
+                f'LAMMPS failed with return code {cp.returncode}. Input file = {input_file}; Data file = {md.dat_file}',
+                level=3
+            )
+
+        if last_data is not None:
+            if not os.path.isfile(
+                os.path.join(self.work_dir, last_data)
+            ):
+                utils.radon_print(
+                    'LAMMPS output data file is missing.',
+                    level=3
+                )
+
+        if last_str is not None:
+            if not os.path.isfile(
+                os.path.join(self.work_dir, last_str)
+            ):
+                utils.radon_print(
+                    'LAMMPS output trajectory is missing.',
+                    level=3
+                )
 
         if isinstance(mol, Chem.Mol) and last_str is not None:
             uwstr, wstr, cell, vel, _ = self.read_traj_simple(os.path.join(self.work_dir, last_str))
@@ -1245,12 +1306,28 @@ class LAMMPS():
         """
 
         with open(filename, "r") as fh:
-            lines = [s.replace('\n', '').replace('\r', '') for s in fh.readlines()]
+            lines = [
+                s.replace('\n', '').replace('\r', '')
+                for s in fh.readlines()
+            ]
+
+        # Validate the number of trajectory frames
+        n_frames = sum(
+            line.strip() == 'ITEM: TIMESTEP'
+            for line in lines
+        )
+
+        if n_frames != 1:
+            utils.radon_print(
+                f'read_traj_simple() requires exactly one frame, '
+                f'but found {n_frames} frames in {filename}.',
+                level=3
+            )
 
         flag_cell = False
         flag_atoms = False
         cell = []
-        atoms = []
+        atoms = []        
         for line in lines:
             if line == '':
                 continue

@@ -21,7 +21,7 @@ from ..md_wrapper import MD_solver
 
 from matplotlib import pyplot as plt
 
-__version__ = '0.1.5'
+__version__ = '0.1.6'
 
 
 class EQMD(preset.Preset):
@@ -412,9 +412,42 @@ class TGMD(EQMD):
                 # LAMMPS appends every search run to one log; GROMACS keeps each run's files.
                 numbered = lambda f: '%s_%02d%s' % (os.path.splitext(f)[0], i+1, os.path.splitext(f)[1])
                 pre_in_file, pre_log_file = numbered(self.pre_in_file), numbered(self.pre_log_file)
-            md1 = self.density_checker(t_start=t_start, t_stop=t_stop, step=(t_stop-t_start)*pre_cooling_rate,
-                                       **{**kwargs, 'pre_log_file': pre_log_file})
-            self.mol = lmp.run(md1, mol=self.mol, confId=confId, input_file=pre_in_file, omp=omp, mpi=mpi, gpu=gpu, intel=intel, opt=opt)
+
+            md1 = self.density_checker(
+                t_start=t_start,
+                t_stop=t_stop,
+                step=(t_stop-t_start)*pre_cooling_rate,
+                **{**kwargs, 'pre_log_file': pre_log_file}
+            )
+
+            # Separate input and output files for LAMMPS
+            if self.solver == 'lammps':
+                pre_data = md1.write_data
+                md1.write_data = f'{pre_data}.next'
+
+            self.mol = lmp.run(
+                md1,
+                mol=self.mol,
+                confId=confId,
+                input_file=pre_in_file,
+                omp=omp,
+                mpi=mpi,
+                gpu=gpu,
+                intel=intel,
+                opt=opt
+            )
+
+            # Replace the input only after successful execution
+            if self.solver == 'lammps':
+                os.replace(
+                    os.path.join(
+                        self.work_dir_tg, md1.write_data
+                    ),
+                    os.path.join(
+                        self.work_dir_tg, pre_data
+                    )
+                )
+
             dt2 = datetime.datetime.now()
             result = self.analyzer()(log_file=os.path.join(self.work_dir_tg, pre_log_file), save_dir=self.save_dir).density_checker(i)
             utils.radon_print('Complete Density Search algorithm (tg_pre: %0.2f). Elapsed time = %s' %(result['tg_init_density'], str(dt2-dt1)), level=1)

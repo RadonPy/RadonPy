@@ -15,6 +15,7 @@ import itertools
 import datetime
 import multiprocessing as MP
 import concurrent.futures as confu
+from scipy.spatial.transform import Rotation
 from rdkit import Chem
 from rdkit.Chem import AllChem, Descriptors
 from rdkit import Geometry as Geom
@@ -1611,10 +1612,8 @@ def amorphous_cell(mols, n, cell=None, density=0.1, retry=20, retry_step=1000, t
                 ])
                 rot = np.random.uniform(-np.pi, np.pi, 3)
 
-                mol_coord_c = mol_coord[m]
-                mol_coord_c = calc.rotate_rod(mol_coord_c, np.array([1, 0, 0]), rot[0])
-                mol_coord_c = calc.rotate_rod(mol_coord_c, np.array([0, 1, 0]), rot[1])
-                mol_coord_c = calc.rotate_rod(mol_coord_c, np.array([0, 0, 1]), rot[2])
+                rot = Rotation.random()
+                mol_coord_c = rot.apply(mol_coord[m])
                 mol_coord_c += trans - np.mean(mol_coord_c, axis=0)
 
                 if cell_c.GetNumConformers() == 0: break
@@ -1729,16 +1728,18 @@ def nematic_cell(mols, n, cell=None, density=0.1, retry=20, retry_step=1000, thr
             has_ring = True
 
     mols_c = [utils.deepcopy_mol(mol) for mol in mols]
-    mol_coord = [np.array(mol.GetConformer(0).GetPositions()) for mol in mols_c]
+
     # Alignment molecules
     for mol in mols_c:
         Chem.rdMolTransforms.CanonicalizeConformer(mol.GetConformer(0), ignoreHs=False)
-        sssr_tmp = Chem.GetSSSR(mol_c)
+        sssr_tmp = Chem.GetSSSR(mol)
         if type(sssr_tmp) is int:
             if sssr_tmp > 0:
                 has_ring = True
         elif len(sssr_tmp) > 0:  # For RDKit version >= 2022.09
             has_ring = True
+
+    mol_coord = [np.array(mol.GetConformer(0).GetPositions()) for mol in mols_c]
 
     if density is None and hasattr(cell_c, 'cell'):
         xhi = cell_c.cell.xhi
@@ -1778,7 +1779,7 @@ def nematic_cell(mols, n, cell=None, density=0.1, retry=20, retry_step=1000, thr
 
                 check_3d = check_3d_structure_cell(cell_c, mol_coord_c, dist_min=threshold)
                 if check_3d and check_bond_ring_intersection and has_ring:
-                    check_3d, tri_coord_new, bond_coord_new = check_3d_bond_ring_intersection(cell_c, mon=mol_c, mon_coord=mol_coord_c,
+                    check_3d, tri_coord_new, bond_coord_new = check_3d_bond_ring_intersection(cell_c, mon=mol, mon_coord=mol_coord_c,
                                                                     tri_coord=tri_coord, bond_coord=bond_coord, mp=mp)
                 if check_3d:
                     if check_bond_ring_intersection and has_ring:
@@ -2391,7 +2392,11 @@ def super_cell(cell, x=1, y=1, z=1, confId=0):
                 Geom.Point3D(new_coord[i, 0], new_coord[i, 1], new_coord[i, 2])
             )
 
-    zcell.cell = utils.Cell(lx*x, zcell.cell.xlo, ly*y, zcell.cell.ylo, lz*z, zcell.cell.zlo)
+    zcell.cell = utils.Cell(
+        zcell.cell.xlo + lx*x, zcell.cell.xlo,
+        zcell.cell.ylo + ly*y, zcell.cell.ylo,
+        zcell.cell.zlo + lz*z, zcell.cell.zlo
+    )
 
     Chem.SanitizeMol(zcell)
 
@@ -2684,13 +2689,15 @@ def check_3d_bond_ring_intersection(poly, mon=None, poly_coord=None, mon_coord=N
     if poly_coord is None:
         poly_coord = np.array(poly.GetConformer(confId).GetPositions())
 
-    if len(ring) == 0:
-        return True, None, None
 
     if type(mon) is Chem.Mol:
         mon_n = mon.GetNumAtoms()
         if mon_coord is None:
             mon_idx = int(poly_n - mon_n)
+
+        ring_mon = Chem.GetSymmSSSR(mon)
+        if len(ring) == 0 and len(ring_mon) == 0:
+            return True, None, None
 
     # Construction of bond and ring surface coordinates in the growing chain part
     if tri_coord is None:
@@ -2737,16 +2744,16 @@ def check_3d_bond_ring_intersection(poly, mon=None, poly_coord=None, mon_coord=N
                 mon_coord = calc.wrap(mon_coord, wrap.xhi, wrap.xlo,
                                 wrap.yhi, wrap.ylo, wrap.zhi, wrap.zlo)
 
-                m_ring = Chem.GetSymmSSSR(mon)
-                m_ring_coord = [[mon_coord[j] for j in list(m_ring[i])] for i in range(len(m_ring))]
-                m_tri_coord = np.array([np.array([r[0], r[x+1], r[x+2]]) for r in m_ring_coord for x in range(len(r)-2)])
+            m_ring = Chem.GetSymmSSSR(mon)
+            m_ring_coord = [[mon_coord[j] for j in list(m_ring[i])] for i in range(len(m_ring))]
+            m_tri_coord = np.array([np.array([r[0], r[x+1], r[x+2]]) for r in m_ring_coord for x in range(len(r)-2)])
 
-                m_bond_coord = np.array([
-                                    np.array([
-                                        mon_coord[b.GetBeginAtomIdx()],
-                                        mon_coord[b.GetEndAtomIdx()]
-                                    ]) for b in mon.GetBonds()
-                                ])
+            m_bond_coord = np.array([
+                                np.array([
+                                    mon_coord[b.GetBeginAtomIdx()],
+                                    mon_coord[b.GetEndAtomIdx()]
+                                ]) for b in mon.GetBonds()
+                            ])
 
         if  len(p_tri_coord) > 0 and len(m_tri_coord) > 0:
             r_tri_coord = np.vstack([p_tri_coord, m_tri_coord])
@@ -2754,8 +2761,18 @@ def check_3d_bond_ring_intersection(poly, mon=None, poly_coord=None, mon_coord=N
             r_tri_coord = p_tri_coord
         else:
             r_tri_coord = m_tri_coord
-        r_bond_coord = np.vstack([p_bond_coord, m_bond_coord])
 
+        p_bond_coord = np.asarray(
+            p_bond_coord
+        ).reshape(-1, 2, 3)
+
+        m_bond_coord = np.asarray(
+            m_bond_coord
+        ).reshape(-1, 2, 3)
+
+        r_bond_coord = np.vstack([
+            p_bond_coord, m_bond_coord
+        ])
 
         # Ray-triangle intersection to check bond-ring intersection
         # Step 1: rings in poly vs. bonds in monomer

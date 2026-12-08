@@ -1,17 +1,23 @@
+
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0.3", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "radonpy-pypi"
 dynamic = ["version"]
+requires-python = ">=3.9"
 description = "RadonPy is a Python library to automate physical property calculations for polymer informatics."
 readme = "README.md"
-license = {text = "BSD-3-Clause"}
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+
 authors = [
     {name = "Yoshihiro Hayashi", email = "yhayashi@ism.ac.jp"}
 ]
+
 keywords = ["polymer informatics", "molecular dynamics"]
+
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python",
@@ -20,6 +26,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
+
 dependencies = [
     "numpy",
     "pandas",
@@ -57,6 +64,8 @@ radonpy = [
     "ff/ff_dat/*.json",
     "core/amino/*.pdb",
     "core/ter/*.json",
+    "core/amino_gaff2/*.json",
+    "core/amino_gaff2/*.csv",
 ]
 
 [tool.setuptools.dynamic]
