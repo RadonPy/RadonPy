@@ -4256,7 +4256,7 @@ def branch_polymerization_rw(poly_mol, mols, n, confId=0, n_dist='uniform',
 
         if not _pf:
             if type(n) is int:
-                n_array = np.full(n, len(func_array))
+                n_array = np.full(len(func_array), n)
             elif type(n) is list and n_dist == 'uniform':
                 n_array = np.random.randint(n[0], n[1], size=len(func_array))
             elif type(n) is list and n_dist == 'normal':
