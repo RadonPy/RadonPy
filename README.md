@@ -134,7 +134,8 @@ MD simulations are available in this installation, but DFT calculations (conform
         - Solubility parameters (Hildebrand, dispersion term, electrostatic term)
         - Cohesive energy density
         - Dynamic dielectric properties
-	- Using LAMMPS and Psi4 as calculation engines of MD and DFT calculations
+	- Using LAMMPS and GROMACS as MD engines and Psi4 as the quantum chemistry engine.
+    - GROMACS is currently supported by selected MD presets.
 - Implementation of add-on like presets to allow for proper and easy execution of polymer MD calculations
 	- Equilibration MD (sim/preset/eq.py)
 	- Calculation of thermal conductivity with NEMD (sim/preset/tc.py)
