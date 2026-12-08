@@ -7,3 +7,8 @@ recursive-include radonpy/core/amino *.pdb
 recursive-include radonpy/core/ter *.json
 recursive-include radonpy/core/amino_gaff2 *.json
 recursive-include radonpy/core/amino_gaff2 *.csv
+recursive-include tests *.py *.json *.csv *.ini *.md *.lock
+recursive-exclude tests *.pyc *.pyo
+prune tests/.pytest_cache
+global-exclude __pycache__
+global-exclude test-results
