@@ -46,7 +46,12 @@ def write_eq_trajectory(work, xyz, lengths):
 def rerun(cell, engine, executable, work, xyz, lengths):
     write_eq_trajectory(work, xyz, lengths)
     p = sp.Rerun(cell, work_dir=str(work), solver_path=executable, idx=3, solver=engine, interaction_profile='portable')
-    p.exec(omp=1, mpi=0, gpu=0)
+    p.exec(omp=1, mpi=0, gpu=0,
+        analysis_kwargs={
+            'init': 0,
+            'width': 2
+        }
+    )
     return p.analyze().dfs[-1].reset_index(drop=True)
 
 

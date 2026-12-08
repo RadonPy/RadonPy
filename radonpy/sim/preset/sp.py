@@ -373,7 +373,8 @@ class Rerun(SPMD):
         self.last_str = kwargs.get('last_str', None)
         self.last_data = kwargs.get('last_data', None)
 
-    def exec(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, intel=None, opt='auto', **kwargs): # intel needs to be None.
+    def exec(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, intel=None, opt='auto', *,
+             analysis_kwargs=None, **kwargs): # intel needs to be None.
         """
         preset.eq.Additional.exec
 
@@ -389,13 +390,16 @@ class Rerun(SPMD):
             omp: Number of threads of OpenMP (int)
             mpi: Number of MPI process (int)
             gpu: Number of GPU (int)
+            analysis_kwargs: Optional dict of keyword arguments
+                passed to Solubility_Parameter(), such as
+                init, last, and width. Defaults to None.
 
         Returns:
             RDKit Mol object
         """
 
         if self.solver != 'lammps':
-            return self.exec_gromacs(omp=omp, gpu=gpu)
+            return self.exec_gromacs(omp=omp, gpu=gpu, analysis_kwargs=analysis_kwargs)
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
 
@@ -413,13 +417,13 @@ class Rerun(SPMD):
         dt2 = datetime.datetime.now()
         utils.radon_print('Complete sp_rerun . Elapsed time = %s' % (str(dt2-dt1)), level=1)
 
-        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter()
+        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter(**(analysis_kwargs or {}))
         self.data.update(result)
         
         return self.mol, self.data
 
 
-    def exec_gromacs(self, omp=1, gpu=0):
+    def exec_gromacs(self, omp=1, gpu=0, *, analysis_kwargs=None):
         """
         The energy decomposition of exec with GROMACS reruns of the eq trajectory (eq<idx>.xtc)
 
@@ -428,6 +432,10 @@ class Rerun(SPMD):
         and reciprocal-space Coulomb energies, including its periodic images, as LAMMPS pe/mol/tally and
         group/group kspace do. Like LAMMPS, at most 31 molecules are decomposed. The frames are those of
         the XTC trajectory (0.001 nm precision).
+
+        analysis_kwargs: Optional dict of keyword arguments
+            passed to Solubility_Parameter(), such as
+            init, last, and width. Defaults to None.
         """
         from mdtraj.formats import XTCTrajectoryFile
         dt1 = datetime.datetime.now()
@@ -455,7 +463,7 @@ class Rerun(SPMD):
             json.dumps({'frames': [frame.reset_index().to_dict('list')]}))
         dt2 = datetime.datetime.now()
         utils.radon_print('Complete sp_rerun . Elapsed time = %s' % (str(dt2-dt1)), level=1)
-        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter()
+        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter(**(analysis_kwargs or {}))
         self.data.update(result)
         return self.mol, self.data
 
