@@ -31,6 +31,12 @@ mpi_cmd = 'mpirun -n %i'
 # 4th %s: Path of the output file
 lmp_cmd = '%s %s -in %s -sc none -log %s'
 
+# Timeout for obtaining LAMMPS information (seconds)
+lammps_help_timeout = 15
+
+# GPU neighbor list construction: yes, no or hybrid
+lammps_gpu_neigh = os.getenv('RadonPy_LAMMPS_GPU_Neigh', 'yes')
+
 # Conversion factors
 atm2pa = 101325
 bohr2ang = 0.52917720859

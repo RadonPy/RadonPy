@@ -26,6 +26,22 @@ PROPERTY_MARGINS = {
 }
 
 
+def force_difference(reference, candidate, atol, rtol):
+    """Summarize a component-wise tolerance with the worst atom and axis."""
+    reference, candidate = np.asarray(reference), np.asarray(candidate)
+    delta = np.abs(candidate - reference)
+    limit = atol + rtol*np.abs(reference)
+    ratio = np.divide(delta, limit, out=np.full_like(delta, np.inf), where=limit > 0)
+    ratio[(limit == 0) & (delta == 0)] = 0
+    atom, axis = np.unravel_index(ratio.argmax(), ratio.shape)
+    return {
+        'max_abs': float(delta.max()), 'rmse': float(np.sqrt(np.mean(delta**2))),
+        'components_outside': int(np.sum(delta > limit)), 'max_normalized': float(ratio[atom, axis]),
+        'atom_id': int(atom+1), 'axis': 'xyz'[axis], 'reference': float(reference[atom, axis]),
+        'candidate': float(candidate[atom, axis]), 'atol': atol, 'rtol': rtol,
+    }
+
+
 def compare_static(reference, candidate, atoms):
     """Inputs are (kcal/mol energy, kcal/(mol angstrom) force array)."""
     if atoms <= 0:
@@ -45,7 +61,8 @@ def compare_static(reference, candidate, atoms):
             'energy_limit_kj_mol_atom': float(energy_limit) if finite else None,
             'force_max_error_kj_mol_nm': float(force_error.max()) if finite else None,
             'force_rms_error_kj_mol_nm': float(np.sqrt(np.mean(force_error**2))) if finite else None,
-            'force_components_outside_tolerance': int(np.sum(force_error > force_limit)) if finite else None}
+            'force_components_outside_tolerance': int(np.sum(force_error > force_limit)) if finite else None,
+            'force_tolerance_detail_kj_mol_nm': force_difference(rf, cf, 1e-2, 1e-4) if finite else None}
 
 
 def block_means(values, block_size):

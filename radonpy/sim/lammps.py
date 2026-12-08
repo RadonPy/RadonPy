@@ -7,6 +7,7 @@
 # ******************************************************************************
 
 import subprocess
+import shlex
 import os
 import math
 import re
@@ -70,8 +71,8 @@ class LAMMPS():
         elif self.solver_path in check_package.keys():
             self.package = check_package[self.solver_path]
         else:
-            self.check_package()
-            check_package[self.solver_path] = self.package
+            if self.check_package():
+                check_package[self.solver_path] = self.package
 
 
     def _use_kokkos(self, gpu, kokkos=None):
@@ -187,9 +188,11 @@ class LAMMPS():
             utils.radon_print('Using the KOKKOS package with %i GPU(s).' % gpu, level=1)
             acc_str = '-k on g %i -sf kk' % gpu
         elif gpu > 0 and omp > 0:
-            acc_str = '-sf gpu -pk gpu %i omp %i' % (gpu, omp)
+            acc_str = '-sf gpu -pk gpu %i omp %i neigh %s' % (
+                gpu, omp, const.lammps_gpu_neigh)
         elif gpu > 0:
-            acc_str = '-sf gpu -pk gpu %i' % (gpu)
+            acc_str = '-sf gpu -pk gpu %i neigh %s' % (
+                gpu, const.lammps_gpu_neigh)
         elif omp > 0:
             if intel_flag:
                 acc_str = '-sf hybrid intel omp -pk omp %i' % (omp)
@@ -259,7 +262,7 @@ class LAMMPS():
                         )
                     )
                 )
-        
+
         # Move previous output files to backup files
         paths = [
             os.path.join(self.work_dir, f)
@@ -345,8 +348,15 @@ class LAMMPS():
         package_list = []
 
         try:
-            cmd = '%s -h' % self.solver_path
-            cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+            cmd = [self.solver_path, '-h']
+            cp = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                encoding='UTF-8',
+                timeout=const.lammps_help_timeout,
+                check=True
+            )
             lines = str(cp.stdout).splitlines()
             kokkos_help = cp.stdout
 
@@ -378,13 +388,19 @@ class LAMMPS():
                         break
                     package_list.extend(l.split())
 
-        except:
+        except Exception:
             try:
-                mpi_cmd = const.mpi_cmd % 1
-                mpi_cmd = mpi_cmd.split()[0]
+                mpi_cmd = shlex.split(const.mpi_cmd % 1)
+                cmd = mpi_cmd + [self.solver_path, '-h']
 
-                cmd = '%s %s -h' % (mpi_cmd, self.solver_path)
-                cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+                cp = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    encoding='UTF-8',
+                    timeout=const.lammps_help_timeout,
+                    check=True
+                )
                 lines = str(cp.stdout).splitlines()
                 kokkos_help = cp.stdout
 
@@ -416,7 +432,7 @@ class LAMMPS():
                             break
                         package_list.extend(l.split())
 
-            except:
+            except Exception:
                 utils.radon_print('Could not obtain package information of LAMMPS.', level=2)
                 return False
 
@@ -440,24 +456,40 @@ class LAMMPS():
 
         ver = None
         try:
-            cmd = '%s -h' % self.solver_path
-            cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+            cmd = [self.solver_path, '-h']
+
+            cp = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                encoding='UTF-8',
+                timeout=const.lammps_help_timeout,
+                check=True
+            )
             lines = str(cp.stdout).splitlines()
 
             for l in lines:
                 if 'Large-scale Atomic/Molecular Massively Parallel Simulator' in l:
                     ver = '%s%s%s' % (str(l.split()[6]), str(l.split()[7]), str(l.split()[8]))
-        except:
+        except Exception:
             try:
-                mpi_cmd = const.mpi_cmd % 1
-                cmd = '%s %s -h' % (mpi_cmd, self.solver_path)
-                cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+                mpi_cmd = shlex.split(const.mpi_cmd % 1)
+                cmd = mpi_cmd + [self.solver_path, '-h']
+
+                cp = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    encoding='UTF-8',
+                    timeout=const.lammps_help_timeout,
+                    check=True
+                )
                 lines = str(cp.stdout).splitlines()
 
                 for l in lines:
                     if 'Large-scale Atomic/Molecular Massively Parallel Simulator' in l:
                         ver = '%s%s%s' % (str(l.split()[6]), str(l.split()[7]), str(l.split()[8]))
-            except:
+            except Exception:
                 return ver
 
         return ver
