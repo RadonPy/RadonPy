@@ -22,7 +22,6 @@ from scipy import optimize
 from matplotlib import pyplot as plt
 plt.rcParams['font.size'] = 11
 
-import radonpy
 from ...core import utils, const
 from .. import gromacs, lammps
 from . import eq
