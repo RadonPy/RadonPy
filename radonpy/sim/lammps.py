@@ -7,9 +7,11 @@
 # ******************************************************************************
 
 import subprocess
+import shlex
 import os
 import math
 import re
+from uuid import uuid4
 import numpy as np
 from scipy import stats
 import pandas as pd
@@ -69,8 +71,8 @@ class LAMMPS():
         elif self.solver_path in check_package.keys():
             self.package = check_package[self.solver_path]
         else:
-            self.check_package()
-            check_package[self.solver_path] = self.package
+            if self.check_package():
+                check_package[self.solver_path] = self.package
 
 
     def _use_kokkos(self, gpu, kokkos=None):
@@ -186,9 +188,11 @@ class LAMMPS():
             utils.radon_print('Using the KOKKOS package with %i GPU(s).' % gpu, level=1)
             acc_str = '-k on g %i -sf kk' % gpu
         elif gpu > 0 and omp > 0:
-            acc_str = '-sf gpu -pk gpu %i omp %i' % (gpu, omp)
+            acc_str = '-sf gpu -pk gpu %i omp %i neigh %s' % (
+                gpu, omp, const.lammps_gpu_neigh)
         elif gpu > 0:
-            acc_str = '-sf gpu -pk gpu %i' % (gpu)
+            acc_str = '-sf gpu -pk gpu %i neigh %s' % (
+                gpu, const.lammps_gpu_neigh)
         elif omp > 0:
             if intel_flag:
                 acc_str = '-sf hybrid intel omp -pk omp %i' % (omp)
@@ -218,27 +222,71 @@ class LAMMPS():
         if return_cmd:
             return cmd
 
-        cwd = os.getcwd()
-        os.chdir(self.work_dir)
-        cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
-        with open(output_file, 'a') as fh:
+        cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8', cwd=self.work_dir)
+        with open(os.path.join(self.work_dir, output_file), 'a') as fh:
             fh.write(cmd+'\n')
             fh.write(cp.stdout+'\n')
             fh.write(cp.stderr+'\n')
             fh.write('LAMMPS returncode = %s \n' % (str(cp.returncode)))
 
-        os.chdir(cwd)
-
         return cp
 
 
-    def run(self, md, mol=None, confId=0, input_file=None, output_file=None, last_data=None, last_str=None,
-            omp=0, mpi=0, gpu=0, intel='off', opt='off', kokkos=None):
+    def run(self, md, mol=None, confId=0, input_file=None,
+            output_file=None, last_data=None, last_str=None,
+            omp=0, mpi=0, gpu=0, intel='off', opt='off',
+            kokkos=None):
 
         input_file = input_file if input_file else self.input_file
         output_file = output_file if output_file else self.output_file
         last_data = last_data if last_data else md.write_data
         last_str = last_str if last_str else md.outstr
+
+        # Protect input files and other simulation files
+        protected_paths = {
+            os.path.realpath(os.path.join(self.work_dir, f))
+            for f in (
+                input_file, md.dat_file, output_file,
+                md.log_file, md.rst1_file, md.rst2_file,
+                md.dump_file, md.xtc_file
+            )
+            if f is not None
+        }
+
+        for wf in md.wf:
+            if getattr(wf, 'rerun', False):
+                protected_paths.add(
+                    os.path.realpath(
+                        os.path.join(
+                            self.work_dir, wf.rerun_dump
+                        )
+                    )
+                )
+
+        # Move previous output files to backup files
+        paths = [
+            os.path.join(self.work_dir, f)
+            for f in (last_data, last_str)
+            if f is not None
+        ]
+
+        resolved_paths = [os.path.realpath(p) for p in paths]
+
+        if (len(set(resolved_paths)) != len(resolved_paths)
+                or protected_paths.intersection(resolved_paths)):
+            utils.radon_print(
+                'Conflicting LAMMPS input/output file paths.',
+                level=3
+            )
+
+        for path in paths:
+            if os.path.isfile(path):
+                backup = f'{path}.bak.{uuid4().hex}'
+                os.rename(path, backup)
+                utils.radon_print(
+                    f'Previous output file moved to {backup}',
+                    level=1
+                )
 
         self.make_input(md, file_name=input_file)
 
@@ -248,16 +296,32 @@ class LAMMPS():
         kwargs = {} if kokkos is None else {'kokkos': kokkos}
         cp = self.exec(input_file=input_file, output_file=output_file, omp=omp, mpi=mpi, gpu=gpu, intel=intel, opt=opt, **kwargs)
 
-        if cp.returncode != 0 and (
-                    (last_data is not None and not os.path.exists(os.path.join(self.work_dir, last_data)))
-                    or (last_str is not None and not os.path.exists(os.path.join(self.work_dir, last_str)))
-                ):
+        if cp.returncode != 0:
             if os.path.isfile(os.path.join(self.work_dir, output_file)):
                 with open(os.path.join(self.work_dir, output_file), 'r') as fh:
                     utils.radon_print('%s' % fh.read())
-            utils.radon_print('Error termination of %s. Input file = %s; Data file = %s; Return code = %i;'
-                % (self.get_name, input_file, md.dat_file, cp.returncode), level=3)
-            return cp.returncode
+            utils.radon_print(
+                f'LAMMPS failed with return code {cp.returncode}. Input file = {input_file}; Data file = {md.dat_file}',
+                level=3
+            )
+
+        if last_data is not None:
+            if not os.path.isfile(
+                os.path.join(self.work_dir, last_data)
+            ):
+                utils.radon_print(
+                    'LAMMPS output data file is missing.',
+                    level=3
+                )
+
+        if last_str is not None:
+            if not os.path.isfile(
+                os.path.join(self.work_dir, last_str)
+            ):
+                utils.radon_print(
+                    'LAMMPS output trajectory is missing.',
+                    level=3
+                )
 
         if isinstance(mol, Chem.Mol) and last_str is not None:
             uwstr, wstr, cell, vel, _ = self.read_traj_simple(os.path.join(self.work_dir, last_str))
@@ -284,8 +348,15 @@ class LAMMPS():
         package_list = []
 
         try:
-            cmd = '%s -h' % self.solver_path
-            cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+            cmd = [self.solver_path, '-h']
+            cp = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                encoding='UTF-8',
+                timeout=const.lammps_help_timeout,
+                check=True
+            )
             lines = str(cp.stdout).splitlines()
             kokkos_help = cp.stdout
 
@@ -317,13 +388,19 @@ class LAMMPS():
                         break
                     package_list.extend(l.split())
 
-        except:
+        except Exception:
             try:
-                mpi_cmd = const.mpi_cmd % 1
-                mpi_cmd = mpi_cmd.split()[0]
+                mpi_cmd = shlex.split(const.mpi_cmd % 1)
+                cmd = mpi_cmd + [self.solver_path, '-h']
 
-                cmd = '%s %s -h' % (mpi_cmd, self.solver_path)
-                cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+                cp = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    encoding='UTF-8',
+                    timeout=const.lammps_help_timeout,
+                    check=True
+                )
                 lines = str(cp.stdout).splitlines()
                 kokkos_help = cp.stdout
 
@@ -355,7 +432,7 @@ class LAMMPS():
                             break
                         package_list.extend(l.split())
 
-            except:
+            except Exception:
                 utils.radon_print('Could not obtain package information of LAMMPS.', level=2)
                 return False
 
@@ -379,24 +456,40 @@ class LAMMPS():
 
         ver = None
         try:
-            cmd = '%s -h' % self.solver_path
-            cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+            cmd = [self.solver_path, '-h']
+
+            cp = subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                encoding='UTF-8',
+                timeout=const.lammps_help_timeout,
+                check=True
+            )
             lines = str(cp.stdout).splitlines()
 
             for l in lines:
                 if 'Large-scale Atomic/Molecular Massively Parallel Simulator' in l:
                     ver = '%s%s%s' % (str(l.split()[6]), str(l.split()[7]), str(l.split()[8]))
-        except:
+        except Exception:
             try:
-                mpi_cmd = const.mpi_cmd % 1
-                cmd = '%s %s -h' % (mpi_cmd, self.solver_path)
-                cp = subprocess.run([cmd], shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='UTF-8')
+                mpi_cmd = shlex.split(const.mpi_cmd % 1)
+                cmd = mpi_cmd + [self.solver_path, '-h']
+
+                cp = subprocess.run(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    encoding='UTF-8',
+                    timeout=const.lammps_help_timeout,
+                    check=True
+                )
                 lines = str(cp.stdout).splitlines()
 
                 for l in lines:
                     if 'Large-scale Atomic/Molecular Massively Parallel Simulator' in l:
                         ver = '%s%s%s' % (str(l.split()[6]), str(l.split()[7]), str(l.split()[8]))
-            except:
+            except Exception:
                 return ver
 
         return ver
@@ -1245,12 +1338,28 @@ class LAMMPS():
         """
 
         with open(filename, "r") as fh:
-            lines = [s.replace('\n', '').replace('\r', '') for s in fh.readlines()]
+            lines = [
+                s.replace('\n', '').replace('\r', '')
+                for s in fh.readlines()
+            ]
+
+        # Validate the number of trajectory frames
+        n_frames = sum(
+            line.strip() == 'ITEM: TIMESTEP'
+            for line in lines
+        )
+
+        if n_frames != 1:
+            utils.radon_print(
+                f'read_traj_simple() requires exactly one frame, '
+                f'but found {n_frames} frames in {filename}.',
+                level=3
+            )
 
         flag_cell = False
         flag_atoms = False
         cell = []
-        atoms = []
+        atoms = []        
         for line in lines:
             if line == '':
                 continue

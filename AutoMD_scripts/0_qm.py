@@ -155,4 +155,4 @@ if __name__ == '__main__':
                 utils.MolToJSON(ter2, os.path.join(save_dir, 'ter_%s.json' % data['ter_ID_2']))
             else:
                 utils.pickle_dump(ter2, os.path.join(save_dir, 'ter2.pickle'))
-                utils.pickle_dump(ter2, os.path.join(save_dir, 'ter2.json'))
+                utils.MolToJSON(ter2, os.path.join(save_dir, 'ter2.json'))

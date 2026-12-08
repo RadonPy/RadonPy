@@ -5,3 +5,5 @@ recursive-include radonpy *.py
 recursive-include radonpy/ff/ff_dat *.json
 recursive-include radonpy/core/amino *.pdb
 recursive-include radonpy/core/ter *.json
+recursive-include radonpy/core/amino_gaff2 *.json
+recursive-include radonpy/core/amino_gaff2 *.csv

@@ -307,3 +307,22 @@ def test_strain_rate_deformation_matches_lammps(molecule, tmp_path):
         crescale.add_md('npt', 1000, barostat='C-rescale', shake=True)
         crescale.wf[0].add_deform(dftype='erate', axis='x', deform_rate=5e-6, remap='x')
         gromacs.make_input(crescale, file_name='check.json')
+
+@pytest.mark.engines
+@pytest.mark.parametrize('ensemble', ['nvt', 'npt'])
+def test_lammps_short_ensembles(molecule, lammps_exec, tmp_path, ensemble, seeded_random):
+    solver = lammps.lammps.LAMMPS(work_dir=str(tmp_path), solver_path=lammps_exec,
+                                  check_lammps_package=False)
+    calc.set_velocity(molecule, 300)
+    initial_atoms = molecule.GetNumAtoms()
+    options = md.MD(mol=molecule, thermo_freq=10, dump_freq=10)
+    options.add_md(ensemble, 50, time_step=.1, t_start=300., t_stop=300.,
+                   p_start=1., p_stop=1.)
+    solver.make_dat(molecule, file_name=options.dat_file, velocity=True)
+    result = solver.run(options, mol=molecule, omp=0, mpi=0)
+    assert result.GetNumAtoms() == initial_atoms
+    assert np.isfinite(result.GetConformer().GetPositions()).all()
+    frame = lammps.lammps.Analyze(log_file=str(tmp_path/options.log_file)).dfs[-1]
+    assert frame.index[-1] == 50
+    assert np.isfinite(frame[['TotEng', 'Temp', 'Volume']]).all().all()
+

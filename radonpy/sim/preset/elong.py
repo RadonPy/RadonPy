@@ -23,7 +23,6 @@ import math
 import re
 from scipy import optimize
 
-import radonpy
 from ...core import utils, calc
 import json
 from .. import gromacs, lammps
@@ -734,6 +733,7 @@ class Deformation_Analysis():
 
 
 if __name__ == '__main__':
+    import radonpy
     data = {
         'DBID': os.environ.get('RadonPy_DBID'),
         #'temp': float(os.environ.get('RadonPy_Temp', 300.0)),

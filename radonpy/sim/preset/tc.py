@@ -168,6 +168,8 @@ class NEMD_MP(preset.Preset):
         in_strings += 'variable        logf    string %s\n' % (self.log_file)
         in_strings += 'variable        dumpf   string %s\n' % (self.dump_file)
         in_strings += 'variable        xtcf    string %s\n' % (self.xtc_file)
+        in_strings += 'variable        dumpflag equal %i\n' % (self.dump_file is not None)
+        in_strings += 'variable        xtcflag  equal %i\n' % (self.xtc_file is not None)
         in_strings += 'variable        rstf1   string %s\n' % (self.rst1_file)
         in_strings += 'variable        rstf2   string %s\n' % (self.rst2_file)
         in_strings += 'variable        Tprof   string %s\n' % (self.tprof_file)
@@ -292,9 +294,9 @@ compute         layers all chunk/atom bin/1d ${axis} lower ${invslab} units redu
 fix             2 all ave/chunk ${Nevery} ${Nfreq} ${exchg} layers temp density/mass file ${Tprof} norm sample
 
 # Output
-if "${dumpf} != None" then &
+if "${dumpflag} == 1" then &
     "dump            1 all custom 1000 ${dumpf} id type mol xs ys zs ix iy iz"
-if "${xtcf} != None" then &    
+if "${xtcflag} == 1" then &    
     "dump            2 all xtc 1000 ${xtcf}" &
     "dump_modify     2 unwrap yes"
 restart         100000 ${rstf1} ${rstf2}
@@ -664,9 +666,11 @@ class NEMD_MP_Analyze(lammps.Analyze):
             grad_ave = (grad1 + grad2)/2
             r21 = r1**2
             r22 = r2**2
-            if r21 >= threshold_r2_i and r22 >= threshold_r2_i:
-                OK = True
-            grad_data_i.append([OK, grad_ave, grad1, r21, p1, se1, grad2, r22, p2, se2])
+            OK_i = (
+                r21 >= threshold_r2_i
+                and r22 >= threshold_r2_i
+            )
+            grad_data_i.append([OK_i, grad_ave, grad1, r21, p1, se1, grad2, r22, p2, se2])
         grad_data_i_df = pd.DataFrame(grad_data_i,
                             columns=['grad_check', 'grad_ave', 'grad1', 'r21', 'p1', 'se1', 'grad2', 'r22', 'p2', 'se2'])
         grad_data['Tgrad_rate'] = grad_data_i_df['grad_check'].sum() / n_data
@@ -876,6 +880,8 @@ class NEMD_MP_Additional(NEMD_MP):
         in_strings += 'variable        logf    string %s\n' % (self.log_file)
         in_strings += 'variable        dumpf   string %s\n' % (self.dump_file)
         in_strings += 'variable        xtcf    string %s\n' % (self.xtc_file)
+        in_strings += 'variable        dumpflag equal %i\n' % (self.dump_file is not None)
+        in_strings += 'variable        xtcflag  equal %i\n' % (self.xtc_file is not None)
         in_strings += 'variable        rstf1   string %s\n' % (self.rst1_file)
         in_strings += 'variable        rstf2   string %s\n' % (self.rst2_file)
         in_strings += 'variable        Tprof   string %s\n' % (self.tprof_file)
@@ -982,9 +988,9 @@ compute         layers all chunk/atom bin/1d ${axis} lower ${invslab} units redu
 fix             2 all ave/chunk ${Nevery} ${Nfreq} ${exchg} layers temp file ${Tprof} norm sample
 
 # Output
-if "${dumpf} != None" then &
+if "${dumpflag} == 1" then &
     "dump            1 all custom 1000 ${dumpf} id type mol xs ys zs ix iy iz"
-if "${xtcf} != None" then &
+if "${xtcflag} == 1" then &
     "dump            2 all xtc 1000 ${xtcf}" &
     "dump_modify     2 unwrap yes"
 restart         100000 ${rstf1} ${rstf2}
@@ -1308,6 +1314,8 @@ class NEMD_Langevin(preset.Preset):
         in_strings += 'variable        logf    string %s\n' % (self.log_file)
         in_strings += 'variable        dumpf   string %s\n' % (self.dump_file)
         in_strings += 'variable        xtcf    string %s\n' % (self.xtc_file)
+        in_strings += 'variable        dumpflag equal %i\n' % (self.dump_file is not None)
+        in_strings += 'variable        xtcflag  equal %i\n' % (self.xtc_file is not None)
         in_strings += 'variable        rstf1   string %s\n' % (self.rst1_file)
         in_strings += 'variable        rstf2   string %s\n' % (self.rst2_file)
         in_strings += 'variable        Tprof   string %s\n' % (self.tprof_file)
@@ -1410,7 +1418,9 @@ elif "${axis} == z" &
 
 group           gin     dynamic   %s region rqin
 group           gout    dynamic   %s region rqout
-group           gfree   intersect %s region rfree
+group           grfree  region    rfree
+group           gfree   intersect %s grfree
+group           grfree  delete
 
 reset_timestep  0
 ##########################################################
@@ -1432,9 +1442,9 @@ compute         layers all chunk/atom bin/1d ${axis} lower ${invslab} units redu
 fix             1 all ave/chunk ${Nevery} ${Nfreq} ${avetime} layers v_temp density/mass norm all ave one file ${Tprof}
 
 # Output
-if "${dumpf} != None" then &
+if "${dumpflag} == 1" then &
     "dump            1 all custom 1000 ${dumpf} id type mol xs ys zs ix iy iz"
-if "${xtcf} != None" then &
+if "${xtcflag} == 1" then &
     "dump            2 all xtc 1000 ${xtcf}" &
     "dump_modify     2 unwrap yes"
 restart         100000 ${rstf1} ${rstf2}
@@ -1620,12 +1630,18 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
             length = thermo_df['Lz'].iloc[0]
 
         self.Tgrad_data = self.get_Tgrad_oneway(self.tprof_file, length, init=init, last=last,
-                                      tschunk=tschunk, printout=printout, save=save)
-        self.Qgrad_data = self.calc_heatflux_langevin(thermo_df, init=init, last=last, printout=printout, save=save)
+                                      tschunk=tschunk, printout=printout, save=save_dir)
+        self.Qgrad_data = self.calc_heatflux_langevin(thermo_df, init=init, last=last, printout=printout, save=save_dir)
         self.TC = self.Qgrad_data['Qgrad']/self.Tgrad_data['Tgrad']
 
         prop_data = {'thermal_conductivity': self.TC}
-        conv_data = dict(**self.Tgrad_data, **self.Qgrad_data)
+
+        T_SD = self.Tgrad_data['T_SD']
+        Tgrad_data = dict(**self.Tgrad_data)
+        del Tgrad_data['T_SD']
+        for i, sd in enumerate(T_SD):
+            Tgrad_data['T_SD_%i' % i] = sd
+        conv_data = dict(**Tgrad_data, **self.Qgrad_data)
 
         if decomp:
             self.TCdecomp_data = self.analyze_decomp(tc=self.TC)
@@ -1642,7 +1658,7 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
 
     def get_Tgrad_oneway(self, temp_file, length, threshold_r2=0.99, threshold_p=1e-7, target_temp=200,
-                         printout=True, save=False, init=100, last=None, tschunk=5):
+                         printout=True, save=None, init=100, last=None, tschunk=5):
         """
         preset.tc.NEMD_Langevin.get_Tgrad_oneway
 
@@ -1720,7 +1736,7 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
         return grad_data
 
 
-    def calc_heatflux_langevin(self, thermo_df, init=0, last=None, langin='v_heatfin', langout='v_heatfout', printout=True, save=False):
+    def calc_heatflux_langevin(self, thermo_df, init=0, last=None, langin='v_heatfin', langout='v_heatfout', printout=True, save=None):
 
         grad1, k1, r1, p1, se1 = stats.linregress(thermo_df['Time'].iloc[init:last]*1e-15, thermo_df[langin].iloc[init:last]*-1)
         r2_1 = r1**2
@@ -1925,6 +1941,8 @@ class EMD_GK(preset.Preset):
         in_strings += 'variable        logf      string %s\n' % (self.log_file)
         in_strings += 'variable        dumpf     string %s\n' % (self.dump_file)
         in_strings += 'variable        xtcf      string %s\n' % (self.xtc_file)
+        in_strings += 'variable        dumpflag  equal  %i\n' % (self.dump_file is not None)
+        in_strings += 'variable        xtcflag   equal  %i\n' % (self.xtc_file is not None)
         in_strings += 'variable        rstf1     string %s\n' % (self.rst1_file)
         in_strings += 'variable        rstf2     string %s\n' % (self.rst2_file)
         in_strings += 'variable        kappaf    string %s\n' % (self.kappa_file)
@@ -2001,9 +2019,9 @@ fix             kappa     all ave/time ${kpdump} 1 ${kpdump} v_kappaxx v_kappayy
 fix             NVT1 %s nvt temp ${Ttemp} ${Ttemp} 100
 
 # Output
-if "${dumpf} != None" then &
+if "${dumpflag} == 1" then &
     "dump            1 all custom 1000 ${dumpf} id type mol x y z vx vy vz"
-if "${xtcf} != None" then &
+if "${xtcflag} == 1" then &
     "dump            2 all xtc 1000 ${xtcf}" &
     "dump_modify     2 unwrap yes"
 restart         100000 ${rstf1} ${rstf2}

@@ -99,9 +99,97 @@ def test_tgmd_runs_with_gromacs(liquid, gromacs_exec, tmp_path, monkeypatch):
     mol, data = p.exec(temp=300, min_temp=810, interval_temp=10, cooling_rate=400, barostat='C-rescale',
                        omp=2, mpi=0)
     assert [Path(s).name for s in searches] == ['tg_pre_01.log', 'tg_pre_02.log']
+    assert not list(Path(p.work_dir_tg).rglob('*.next'))
     assert data['tg_max_temp'] == 850
     # 850, 840, 830 and 820 K held and ramped, then held at 810 K.
     assert len(stages) == 9
     held = [frame['Temp'].mean() for frame in stages[0::2]]
     np.testing.assert_allclose(held, [850, 840, 830, 820, 810], atol=60)
     assert mol.GetNumAtoms() == liquid.GetNumAtoms()
+
+@pytest.mark.parametrize('fault', ['none', 'returncode', 'data', 'dump'])
+def test_tg_density_search_transactions(molecule, tmp_path, monkeypatch, fault):
+    import re
+    import subprocess
+    from radonpy.core.utils import RadonPyError
+    from tests.test_lammps_io import dump_text
+
+    preset = tg.TGMD(molecule, work_dir=str(tmp_path), prefix='sample', pre_dat_file='custom.data')
+    work = Path(preset.work_dir_tg)
+    solver = lammps.LAMMPS(work_dir=str(work), check_lammps_package=False)
+    monkeypatch.setattr(preset, 'get_solver', lambda: solver)
+    stages = []
+    inputs = []
+
+    def execute(input_file, **kwargs):
+        script = (work/input_file).read_text()
+        source = re.search(r'^read_data\s+(\S+)', script, re.MULTILINE)[1]
+        dest = re.findall(r'^write_data\s+(\S+)', script, re.MULTILINE)[-1]
+        dump = re.findall(r'^write_dump\s+all\s+custom\s+(\S+)', script, re.MULTILINE)[-1]
+        log = re.search(r'^log\s+(\S+)', script, re.MULTILINE)[1]
+        (work/log).write_text('Per MPI rank memory allocation\nStep Density\n0 0.5\nLoop time of 1\n')
+        stages.append(input_file)
+        inputs.append((work/source).read_bytes())
+        search = input_file == preset.pre_in_file
+        if search:
+            assert source == 'custom.data' and dest == 'custom.data.next'
+        if len(stages) == 2 and fault == 'returncode':
+            return subprocess.CompletedProcess([], 2)
+        if len(stages) != 2 or fault != 'data':
+            (work/dest).write_bytes(f'stage {len(stages)}'.encode())
+        if len(stages) != 2 or fault != 'dump':
+            (work/dump).write_text(dump_text(molecule.GetNumAtoms()))
+        return subprocess.CompletedProcess([], 0)
+
+    def density(self, index):
+        return {'tg_init_density': .5, 'tg_init_density_check': index == 1, 'tg_next_temp': 850}
+
+    monkeypatch.setattr(solver, 'exec', execute)
+    monkeypatch.setattr(tg.TGMD_analysis, 'density_checker', density)
+    monkeypatch.setattr(tg.TGMD_analysis, 'step_wise', lambda self: {'tg': 500})
+    if fault == 'none':
+        final, _ = preset.exec(temp=300, min_temp=830, cooling_rate=20, omp=0, mpi=0)
+        assert final.GetNumAtoms() == molecule.GetNumAtoms()
+        assert stages == [preset.pre_in_file, preset.pre_in_file, preset.eq_in_file, preset.in_file]
+        assert (work/'custom.data').read_bytes() == b'stage 2'
+        assert not (work/'custom.data.next').exists()
+    else:
+        match = {'returncode': 'return code 2', 'data': 'data file is missing', 'dump': 'trajectory is missing'}[fault]
+        with pytest.raises(RadonPyError, match=match):
+            preset.exec(temp=300, min_temp=830, cooling_rate=20, omp=0, mpi=0)
+        assert stages == [preset.pre_in_file, preset.pre_in_file]
+        assert (work/'custom.data').read_bytes() == b'stage 1'
+    assert inputs[0] != inputs[1] == b'stage 1'
+
+
+@pytest.mark.engines
+def test_tgmd_runs_with_lammps(liquid, lammps_exec, tmp_path, monkeypatch):
+    p = tg.TGMD(liquid, work_dir=str(tmp_path), solver_path=lammps_exec)
+    for name in ('density_checker', 'equilibration', 'step_wise'):
+        setattr(p, name, _shorten(getattr(p, name), 200))
+    searches = []
+
+    def search(self, index):
+        frame = self.dfs[-1]
+        assert np.isfinite(frame['Density']).all()
+        searches.append(index)
+        return {'tg_init_density': frame['Density'].iat[-1], 'tg_init_density_check': index > 0,
+                'tg_next_temp': 850}
+
+    def fit(self):
+        assert len(self.dfs) >= 5
+        assert all(np.isfinite(frame['Temp']).all() for frame in self.dfs)
+        return {'tg': 0.0}
+
+    monkeypatch.setattr(tg.TGMD_analysis, 'density_checker', search)
+    monkeypatch.setattr(tg.TGMD_analysis, 'step_wise', fit)
+    mol, data = p.exec(temp=300, min_temp=830, interval_temp=10, cooling_rate=400,
+                       omp=0, mpi=0, opt='off', intel='off')
+    assert searches == [0, 1] and data['tg_max_temp'] == 850
+    assert mol.GetNumAtoms() == liquid.GetNumAtoms()
+    assert np.isfinite(mol.GetConformer().GetPositions()).all()
+    work = Path(p.work_dir_tg)
+    for path in (p.pre_dat_file, p.pre_log_file, p.eq_log_file, p.log_file, p.step_wise(850, 830).outstr):
+        assert (work/path).stat().st_size > 0
+    assert not (work/(p.pre_dat_file+'.next')).exists()
+

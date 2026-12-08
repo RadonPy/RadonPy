@@ -22,7 +22,7 @@ from matplotlib import pyplot as plt
 import pandas as pd
 from . import eq
 
-__version__ = '0.1.1'
+__version__ = '0.1.2'
 
 # Lines that LAMMPS prints between the thermo rows of the rerun. With OPENMP styles (-sf omp), pe/mol/tally
 # warns that the pair style did not tally, although the energies equal those of the plain styles.
@@ -46,7 +46,7 @@ class SPMD(preset.Preset):
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.solver = solver.lower()
         self.interaction_profile = interaction_profile
-        os.makedirs(os.path.join(work_dir, sp_dir), exist_ok=True)
+        os.makedirs(os.path.join(self.work_dir, sp_dir), exist_ok=True)
         self.data = {}
         self.idx = eq.get_final_idx(self.work_dir) if idx is None else idx
 
@@ -102,6 +102,11 @@ class SPMD(preset.Preset):
     def analyze(self, ignore_log=IGNORE_LOG, **kwargs):
 
         analyzer = SPMD_analyze if self.solver == 'lammps' else SPMD_analyze_gromacs
+
+        kwargs.setdefault(
+            'n_molecules', utils.count_mols(self.mol)
+        )
+
         analy = analyzer(
             log_file  = os.path.join(self.work_dir, self.log_file),
             ignore_log = ignore_log,
@@ -116,36 +121,86 @@ class SPMD_analysis:
     Solubility parameter from the thermo data of either engine (see SPMD_analyze and SPMD_analyze_gromacs).
     '''
     def __init__(self, log_file=None, save_dir=None,
-                 ignore_log=IGNORE_LOG, **kwargs):
+                 ignore_log=IGNORE_LOG, n_molecules=None, **kwargs):
         super().__init__(log_file=log_file, ignore_log=ignore_log, **kwargs)
         self.save_dir = save_dir
-        # self.ignore_log = ignore_log
+        self.n_molecules = n_molecules
+            # self.ignore_log = ignore_log
 
 
-    def Solubility_Parameter(self, init=2000, last=None, width=2000, f_width=2000, conv_a=1.0, conv_b=0.0,printout=False, save=None):
+    def Solubility_Parameter(self, init=2000, last=None, width=2000, f_width=2000, conv_a=1.0, conv_b=0.0, n_molecules=None,
+                             printout=False, save=None):
         """
         Solubility_Paremeter class calculates SP_total, SP_vdw, SP_ele, SP_ele_short, SP_ele_long
         
-        The number of molecules must always be less than 31.
+        This analysis use data of 31 molecules when the number of molecules are more than 31.
         
         """
         
-        #intramolecule_energy
+        # Intramolecule_energy
         thermo_df = self.dfs[-1]  #self.read_log(self.log_file, self.ignore_log)[-1]
 
-        tmp_col = [ i for i in thermo_df.columns if '_evdw_intra' in i ]
-        evdw_intra = thermo_df[tmp_col].mean(axis=1)*-1*const.cal2j*1000   # kcal/mol -> J/mol
-        tmp_col = [ i for i in thermo_df.columns if '_ecoul_intra' in i ]
-        ecoul_short_intra = thermo_df[tmp_col].mean(axis=1)*-1*const.cal2j*1000
-        tmp_col = [ i for i in thermo_df.columns if '_elong_intra' in i ]
-        ecoul_long_intra = thermo_df[tmp_col].mean(axis=1)*-1*const.cal2j*1000       
+        start, stop, _ = slice(
+            init, last
+        ).indices(len(thermo_df))
+
+        if start >= stop:
+            raise ValueError(
+                "The analysis interval is empty."
+            )
+        factor = const.cal2j * 1000  # kcal/mol -> J/mol
+
+        tmp_col_evdw = [ i for i in thermo_df.columns if '_evdw_intra' in i ]
+        evdw_intra = thermo_df[tmp_col_evdw].mean(axis=1)*-1*factor  
+        tmp_col_ecoul = [ i for i in thermo_df.columns if '_ecoul_intra' in i ]
+        ecoul_short_intra = thermo_df[tmp_col_ecoul].mean(axis=1)*-1*factor
+        tmp_col_elong = [ i for i in thermo_df.columns if '_elong_intra' in i ]
+        ecoul_long_intra = thermo_df[tmp_col_elong].mean(axis=1)*-1*factor     
         eele_intra = ecoul_short_intra + ecoul_long_intra
         etotal_intra = evdw_intra + eele_intra
         
-        #intermolecule_energy
-        evdw_inter =  thermo_df['E_vdwl'].to_numpy() *const.cal2j*1000/len(tmp_col)
-        eele_short_inter = thermo_df['E_coul'].to_numpy() *const.cal2j*1000/len(tmp_col)
-        eele_long_inter = thermo_df['E_long'].to_numpy() *const.cal2j*1000/len(tmp_col)
+        intra_cols = (
+            tmp_col_evdw
+            + tmp_col_ecoul
+            + tmp_col_elong
+        )
+
+        intra_values = thermo_df[
+            intra_cols
+        ].iloc[start:stop].to_numpy(dtype=float)
+
+        if not np.isfinite(intra_values).all():
+            raise ValueError(
+                "Non-finite intramolecular energy was found."
+            )
+    
+        if len(tmp_col_evdw) != len(tmp_col_ecoul) or len(tmp_col_evdw) != len(tmp_col_elong):
+            raise ValueError("Number of columns in evdw_intra, ecoul_intra, and elong_intra must be same")
+
+        # Intermolecule_energy
+        # Number of sampled molecules
+        n_sample = len(tmp_col_evdw)
+
+        # Total number of molecules
+        if n_molecules is None:
+            n_molecules = self.n_molecules
+
+        if n_molecules is None:
+            raise ValueError("n_molecules must be specified")
+
+        n_total = int(n_molecules)
+
+        if n_total <= 0:
+            raise ValueError(
+                "n_molecules must be a positive integer"
+            )
+
+        if n_sample != min(n_total, 31):
+            raise ValueError("Invalid molecule sampling count")
+
+        evdw_inter =  thermo_df['E_vdwl'].to_numpy() *factor/n_total
+        eele_short_inter = thermo_df['E_coul'].to_numpy() *factor/n_total
+        eele_long_inter = thermo_df['E_long'].to_numpy() *factor/n_total
         eele_inter = eele_short_inter + eele_long_inter
         etotal_inter =  evdw_inter + eele_inter
 
@@ -155,10 +210,7 @@ class SPMD_analysis:
         else:
             V = thermo_df['Lx'].to_numpy() * thermo_df['Ly'].to_numpy() * thermo_df['Lz'].to_numpy() * 1e-24 # Angstrom**3 -> cm**3
 
-        M = V * (thermo_df['Density'].to_numpy()) # cm**3 * (g/cm**3) -> g        
-        Mw = M * const.NA / len(tmp_col) # g / mol 
-        
-        Vm = Mw * V / M # cm**3/mol
+        Vm = V * const.NA / n_total # cm**3/mol
 
         #SP_value
         nCED = (etotal_intra - etotal_inter) / Vm
@@ -174,8 +226,7 @@ class SPMD_analysis:
         mSP_ele = nSP_ele.to_numpy()
         mSP_ele_short = nSP_ele_short.to_numpy()
         mSP_ele_long = nSP_ele_long.to_numpy()
-        init = 2000
-        last = 5000
+
         CED = mCED[init:last].mean()
         SP_total = mSP_total[init:last].mean()
         SP_vdw = mSP_vdw[init:last].mean()
@@ -322,7 +373,8 @@ class Rerun(SPMD):
         self.last_str = kwargs.get('last_str', None)
         self.last_data = kwargs.get('last_data', None)
 
-    def exec(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, intel=None, opt='auto', **kwargs): # intel needs to be None.
+    def exec(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, intel=None, opt='auto', *,
+             analysis_kwargs=None, **kwargs): # intel needs to be None.
         """
         preset.eq.Additional.exec
 
@@ -338,13 +390,16 @@ class Rerun(SPMD):
             omp: Number of threads of OpenMP (int)
             mpi: Number of MPI process (int)
             gpu: Number of GPU (int)
+            analysis_kwargs: Optional dict of keyword arguments
+                passed to Solubility_Parameter(), such as
+                init, last, and width. Defaults to None.
 
         Returns:
             RDKit Mol object
         """
 
         if self.solver != 'lammps':
-            return self.exec_gromacs(omp=omp, gpu=gpu)
+            return self.exec_gromacs(omp=omp, gpu=gpu, analysis_kwargs=analysis_kwargs)
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
 
@@ -362,13 +417,13 @@ class Rerun(SPMD):
         dt2 = datetime.datetime.now()
         utils.radon_print('Complete sp_rerun . Elapsed time = %s' % (str(dt2-dt1)), level=1)
 
-        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter()
+        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter(**(analysis_kwargs or {}))
         self.data.update(result)
         
         return self.mol, self.data
 
 
-    def exec_gromacs(self, omp=1, gpu=0):
+    def exec_gromacs(self, omp=1, gpu=0, *, analysis_kwargs=None):
         """
         The energy decomposition of exec with GROMACS reruns of the eq trajectory (eq<idx>.xtc)
 
@@ -377,6 +432,10 @@ class Rerun(SPMD):
         and reciprocal-space Coulomb energies, including its periodic images, as LAMMPS pe/mol/tally and
         group/group kspace do. Like LAMMPS, at most 31 molecules are decomposed. The frames are those of
         the XTC trajectory (0.001 nm precision).
+
+        analysis_kwargs: Optional dict of keyword arguments
+            passed to Solubility_Parameter(), such as
+            init, last, and width. Defaults to None.
         """
         from mdtraj.formats import XTCTrajectoryFile
         dt1 = datetime.datetime.now()
@@ -404,7 +463,7 @@ class Rerun(SPMD):
             json.dumps({'frames': [frame.reset_index().to_dict('list')]}))
         dt2 = datetime.datetime.now()
         utils.radon_print('Complete sp_rerun . Elapsed time = %s' % (str(dt2-dt1)), level=1)
-        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter()
+        result = self.analyze(save_dir=self.save_dir).Solubility_Parameter(**(analysis_kwargs or {}))
         self.data.update(result)
         return self.mol, self.data
 

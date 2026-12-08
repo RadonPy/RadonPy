@@ -130,11 +130,12 @@ def test_ring_pairs_are_not_torsion_counted():
 
 @pytest.mark.engines
 @pytest.mark.parametrize('fixture', FIXTURES)
-def test_single_point_parity(fixture, engines, tmp_path):
+def test_single_point_parity(fixture, engines, tmp_path, record_property):
     molecule = utils.JSONToMol(str(Path(__file__).parent/'fixtures'/(fixture+'.json')))
     reference = lammps.single_point(molecule, tmp_path/'lammps', engines['lammps'])
     candidate = gromacs.single_point(molecule, tmp_path/'gromacs', engines['gromacs'])
     comparison = compare_static(reference, candidate, molecule.GetNumAtoms())
+    record_property('static_comparison', repr(comparison))
     assert comparison['status'] == 'pass', comparison
 
 
@@ -149,7 +150,7 @@ def test_public_profile_matches_lammps_comparison_run(molecule, engines, tmp_pat
 
 
 @pytest.mark.engines
-def test_inter_molecular_and_boundary_parity(molecule, engines, tmp_path):
+def test_inter_molecular_and_boundary_parity(molecule, engines, tmp_path, record_property):
     from radonpy.core import poly
     atoms = molecule.GetNumAtoms()
     cell = poly.super_cell(molecule, x=2, y=1, z=1)
@@ -166,6 +167,7 @@ def test_inter_molecular_and_boundary_parity(molecule, engines, tmp_path):
     reference = lammps.single_point(cell, tmp_path/'lammps', engines['lammps'])
     candidate = gromacs.single_point(cell, tmp_path/'gromacs', engines['gromacs'])
     comparison = compare_static(reference, candidate, cell.GetNumAtoms())
+    record_property('static_comparison', repr(comparison))
     assert comparison['status'] == 'pass', comparison
 
 

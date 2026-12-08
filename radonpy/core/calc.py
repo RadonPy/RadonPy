@@ -24,7 +24,7 @@ from rdkit import Geometry as Geom
 from rdkit.ML.Cluster import Butina
 from . import utils, const
 
-__version__ = '1.0b1'
+__version__ = '1.0b2'
 
 MD_avail = True
 try:
@@ -67,7 +67,7 @@ def fix_rot(coord, ref):
     U, s, Vt = np.linalg.svd(H, full_matrices=True)
     d = (np.linalg.det(Vt) * np.linalg.det(U)) < 0.0
     if d:
-        Vt[:, -1] = -Vt[:, -1]
+        Vt[-1, :] *= -1
     R = np.dot(U, Vt)
     
     # Rotate
@@ -77,10 +77,11 @@ def fix_rot(coord, ref):
 
 def rmsd(coord, ref):
     x = fix_trans(coord)
+    ref = fix_trans(ref)
     x = fix_rot(x, ref)
     diff = np.array(ref) - np.array(x)
     N = len(x)
-    return np.sqrt(np.sum(diff**2, axis=1) / N)
+    return np.sqrt(np.sum(diff**2) / N)
 
 
 def set_coord(atom):
@@ -149,23 +150,27 @@ def angle_coord(a, b, c, rad=False):
 
 
 def angle_vec(va, vc, rad=False):
-    vcos = np.dot(va, vc) / (np.linalg.norm(va) * np.linalg.norm(vc))
-    if vcos > 1: vcos = 1
-    elif vcos < -1: vcos = -1
-
+    vcos = np.dot(va, vc) / (
+        np.linalg.norm(va) * np.linalg.norm(vc)
+    )
+    vcos = np.clip(vcos, -1.0, 1.0)
     angle = np.arccos(vcos)
-    angle = angle if rad else math.degrees(angle)
 
-    return angle
+    return angle if rad else math.degrees(angle)
 
 
 def angle_vec_matrix(vec1, vec2, rad=False):
-    vcos = np.matmul(vec1, vec2.T) / (np.linalg.norm(vec1, axis=1) * np.linalg.norm(vec2, axis=1))
-    vcos = np.where(vcos > 1, 1, vcos)
-    vcos = np.where(vcos < -1, -1, vcos)
+    vec1 = np.asarray(vec1)
+    vec2 = np.asarray(vec2)
+
+    n1 = np.linalg.norm(vec1, axis=1)
+    n2 = np.linalg.norm(vec2, axis=1)
+
+    vcos = (vec1 @ vec2.T) / np.outer(n1, n2)
+    vcos = np.clip(vcos, -1.0, 1.0)
     angle = np.arccos(vcos)
 
-    return angle if rad else angle*(180/np.pi)
+    return angle if rad else np.degrees(angle)
 
 
 def find_liner_angle(mol, confId=0):
@@ -256,13 +261,32 @@ def grad_lj_rigid_tr(coord1, coord2, sigma=2.7, epsilon=0.1):
 
 
 def wrap(coord, xhi, xlo, yhi, ylo, zhi, zlo):
-    wcoord = deepcopy(coord)
-    if xhi is not None: wcoord[:, 0] = np.where(wcoord[:, 0] > xhi, wcoord[:, 0] - (xhi - xlo), wcoord[:, 0])
-    if xlo is not None: wcoord[:, 0] = np.where(wcoord[:, 0] < xlo, wcoord[:, 0] + (xhi - xlo), wcoord[:, 0])
-    if yhi is not None: wcoord[:, 1] = np.where(wcoord[:, 1] > yhi, wcoord[:, 1] - (yhi - ylo), wcoord[:, 1])
-    if ylo is not None: wcoord[:, 1] = np.where(wcoord[:, 1] < ylo, wcoord[:, 1] + (yhi - ylo), wcoord[:, 1])
-    if zhi is not None: wcoord[:, 2] = np.where(wcoord[:, 2] > zhi, wcoord[:, 2] - (zhi - zlo), wcoord[:, 2])
-    if zlo is not None: wcoord[:, 2] = np.where(wcoord[:, 2] < zlo, wcoord[:, 2] + (zhi - zlo), wcoord[:, 2])
+    wcoord = np.array(coord, dtype=float, copy=True)
+
+    for i, (hi, lo) in enumerate([
+        (xhi, xlo),
+        (yhi, ylo),
+        (zhi, zlo),
+    ]):
+        # Non-periodic direction
+        if hi is None and lo is None:
+            continue
+
+        if hi is None or lo is None:
+            raise ValueError(
+                "Both cell boundaries must be specified."
+            )
+
+        length = hi - lo
+
+        if not np.isfinite(length) or length <= 0.0:
+            raise ValueError(
+                "Cell length must be finite and positive."
+            )
+
+        wcoord[:, i] = np.mod(
+            wcoord[:, i] - lo, length
+        ) + lo
 
     return wcoord
 
@@ -274,10 +298,15 @@ def wrap_mol(mol, confId=0):
 
 
 def wrap_cubic(coord, length):
-    wcoord = deepcopy(coord)
-    wcoord = np.where(wcoord > length, wcoord - length*2, wcoord)
-    wcoord = np.where(wcoord < -length, wcoord + length*2, wcoord)
-    return wcoord
+    if not np.isfinite(length) or length <= 0.0:
+        raise ValueError(
+            "Cell half-length must be finite and positive."
+        )
+
+    return np.mod(
+        np.asarray(coord, dtype=float) + length,
+        2.0 * length
+    ) - length
 
 
 def wrap_cubic_mol(mol, confId=0):
@@ -545,8 +574,12 @@ def set_velocity(mol, temp, d_type='maxwell'):
             vel[i, 0], vel[i, 1], vel[i, 2] = maxwell_velocity(temp, atom.GetMass())
 
     # Removing translational move
-    vel_mean = np.mean(vel, axis=0)
-    vel -= vel_mean
+    masses = np.array([
+        atom.GetMass() for atom in mol.GetAtoms()
+    ])
+
+    v_com = np.average(vel, axis=0, weights=masses)
+    vel -= v_com
 
     for i, atom in enumerate(mol.GetAtoms()):
         atom.SetDoubleProp('vx', vel[i, 0])
@@ -558,58 +591,59 @@ def set_velocity(mol, temp, d_type='maxwell'):
 
 def gaussian_velocity(temp, mass):
     """
-    calc.gaussian_velocity
-
-    Randomly generate verosity vector with gaussian distribution for a particle
+    Generate an isotropic velocity vector with
+    Gaussian-distributed speed magnitude.
 
     Args:
-        temp: temperature (float, K)
-        mass: (float, atomic mass unit)
+        temp: Temperature (K)
+        mass: Atomic mass (amu)
 
     Returns:
-        ndarray of verosity vector (float, angstrom / fs)
-
+        ndarray: Velocity vector (angstrom/fs)
     """
+    if mass == 0.0:
+        return np.zeros(3)
 
-    kbT = const.kB*temp*const.NA * 10**(-7)   # Kg m2 / s2  ->  AMU angstrom2 / fs2
+    kbT = const.kB * temp * const.NA * 1e-7
 
-    v = np.abs(np.random.normal(loc=sqrt(3*kbT/mass), scale=sqrt(3*kbT/mass)/10))
+    v0 = np.sqrt(3 * kbT / mass)
+    v = abs(np.random.normal(loc=v0, scale=v0/10))
 
-    theta, phi = np.random.uniform(-np.pi, np.pi, 2)
-    vx = v*sin(theta)*cos(phi)
-    vy = v*sin(theta)*sin(phi)
-    vz = v*cos(theta)
+    # Uniform direction on a sphere
+    phi = np.random.uniform(0.0, 2.0*np.pi)
+    cos_theta = np.random.uniform(-1.0, 1.0)
+    sin_theta = np.sqrt(1.0 - cos_theta**2)
+
+    vx = v * sin_theta * np.cos(phi)
+    vy = v * sin_theta * np.sin(phi)
+    vz = v * cos_theta
 
     return np.array([vx, vy, vz])
 
 
 def maxwell_velocity(temp, mass):
     """
-    calc.maxwell_velocity
-
-    Randomly generate verosity vector with maxwell distribution for a particle
+    Generate a 3D velocity vector following the
+    Maxwell-Boltzmann distribution.
 
     Args:
-        temp: temperature (float, K)
-        mass: (float, atomic mass unit)
+        temp: Temperature (K)
+        mass: Atomic mass (amu)
 
     Returns:
-        ndarray of verosity vector (float, angstrom / fs)
-
+        ndarray: Velocity vector (angstrom/fs)
     """
-
     if mass == 0.0:
-        return np.array([0.0, 0.0, 0.0])
-    
-    kbT = const.kB*temp*const.NA * 10**(-7)   # Kg m2 / s2  ->  AMU angstrom2 / fs2
+        return np.zeros(3)
 
-    v = maxwell.rvs(scale=sqrt(kbT/mass))
-    theta, phi = np.random.uniform(-np.pi, np.pi, 2)
-    vx = v*sin(theta)*cos(phi)
-    vy = v*sin(theta)*sin(phi)
-    vz = v*cos(theta)
+    kbT = const.kB * temp * const.NA * 1e-7
+    sigma = np.sqrt(kbT / mass)
 
-    return np.array([vx, vy, vz])
+    return np.random.normal(
+        loc=0.0,
+        scale=sigma,
+        size=3
+    )
 
 
 def mol_mass(mol):
