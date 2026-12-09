@@ -1,0 +1,9 @@
+# Polymer construction
+
+For one repeat unit, {py:func}`radonpy.core.poly.polymerize_rw` adds units by a self-avoiding random walk. Supply terminal groups through `ter1` and `ter2` or attach them with {py:func}`radonpy.core.poly.terminate_rw`. For several independent chains, {py:func}`radonpy.core.poly.polymerize_rw_mp` returns a list. Check each chain, including the number of units, before packing. The [first structure example](../getting_started/first_structure.md) shows the serial, engine-free path.
+
+Use {py:func}`radonpy.core.poly.calc_n_from_num_atoms` or {py:func}`radonpy.core.poly.calc_n_from_mol_weight` to target an approximate size. The actual DP is integral and depends on the repeat unit, terminal groups and copolymer sequence. For copolymers, choose {py:func}`radonpy.core.poly.copolymerize_rw` for alternating sequences, {py:func}`radonpy.core.poly.random_copolymerize_rw` with an explicit composition, or {py:func}`radonpy.core.poly.block_copolymerize_rw` with per-block lengths. Record the realized sequence and count. Counts, mole fractions, mass fractions and the normalized ratio passed to an API describe different quantities.
+
+Atactic construction randomizes eligible centers, isotactic uses a consistent configuration, and syndiotactic alternates configurations. These controls depend on stereochemistry and linker placement. Polyethylene has no such stereocenter. When working with styrenic or methacrylate chains, verify the resulting stereochemical sequence. For branching and post-modification, explicitly verify attachment sites, crosslinks, charge and force-field coverage after changing connectivity.
+
+{py:func}`radonpy.core.poly.make_linearpolymer` and {py:func}`radonpy.core.poly.make_cyclicpolymer` generate oligomer SMILES for matching and descriptors. For MD, build and check a 3D chain with suitable terminal groups and assign force-field parameters.

@@ -1,0 +1,7 @@
+# Force fields
+
+Select a parameter family for the chemistry and the backend. {py:class}`radonpy.ff.gaff.GAFF`, {py:class}`radonpy.ff.gaff2.GAFF2` and {py:class}`radonpy.ff.gaff2_mod.GAFF2_mod` are general AMBER-family options. AutoMD selects GAFF2_mod by default. Dreiding and Dreiding_UT are alternative parameterizations. Amber and GLYCAM workflows and their AmberTools dependencies are covered under [advanced models](advanced.md). The water-model helpers and example inputs use model-specific parameters and may constrain geometry.
+
+Assign the force field after termination or any topology change. Inspect the boolean from `ff.ff_assign(mol)` and stop on failure. Also verify atom charges, atom types, LJ size and well depth, bonded terms and special pairs. An expected element may still have an unsupported bonding environment. Select the charge method explicitly. The force-field assignment routine can also take a charge method, depending on the class.
+
+For the common AMBER-family case, RadonPy uses Å, kcal/mol, elementary charge and a family-specific rule for interactions between bonded neighbors. LAMMPS input uses the chosen mixing and special-bond settings. Confirm the actual settings before comparing engines or force fields. Previously serialized molecules that predate the special-pair fix need their special-bond lists and pair matrices regenerated. GROMACS accepts a subset of GAFF-family topologies and compatible interaction settings. See the [backend support table](backend_support.md).

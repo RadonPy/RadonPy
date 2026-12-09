@@ -5,9 +5,12 @@
 # ******************************************************************************
 # sim.gromacs module (experimental)
 # ******************************************************************************
-"""Run and analyze supported workflows through the experimental GROMACS backend.
+"""Run and analyze supported workflows using the GROMACS MD backend.
 
-GROMACS backend for explicitly selected portable GAFF calculations.
+GROMACS is an alternative to the default LAMMPS backend for compatible
+periodic, charge-neutral GAFF, GAFF2 and GAFF2_mod models. The default
+interaction settings approximate the LAMMPS configuration. The optional
+portable profile supplies shared interaction settings for comparisons.
 
 Supported: single-point energies/forces, energy minimization and NVE/NVT/NPT
 molecular dynamics with optional hydrogen bond constraints. Native
@@ -548,7 +551,11 @@ ATM_A3_KCAL = 101325e-30*6.02214076e23/4184  # 1 atm*angstrom^3 in kcal/mol
 
 
 class Gromacs:
-    """Configure the experimental GROMACS backend.
+    """Configure GROMACS for a compatible molecular dynamics workflow.
+
+    Supports periodic, charge-neutral GAFF-family models and compatible
+    minimization, NVE, NVT and NPT stages. NPT requires an explicit supported
+    barostat.
 
     Parameters
     ----------

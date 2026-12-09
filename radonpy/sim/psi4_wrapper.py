@@ -784,22 +784,23 @@ class Psi4w():
         """
 
         def _new_esp_solve(A, B):
-            """
-            Override function of resp.espfit.esp_solve to avoid LinAlgError
-            Solves for point charges: A*q = B
+            """Solve the RESP linear system for point charges.
+
+            Fall back to a least-squares solution if the direct solve fails
+            or the coefficient matrix is ill-conditioned.
 
             Parameters
             ----------
-            A : ndarray
-                array of matrix A
-            B : ndarray
-                array of matrix B
+            A : numpy.ndarray
+                Coefficient matrix.
+            B : numpy.ndarray
+                Right-hand side of the linear system.
 
-            Return
-            ------
-            q : ndarray
-                array of charges
-
+            Returns
+            -------
+            numpy.ndarray or tuple
+                Charge array. RESP versions earlier than 0.8 receive the
+                charge array and an empty string.
             """
 
             try:

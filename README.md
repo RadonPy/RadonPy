@@ -3,85 +3,25 @@
 ## Overview
 RadonPy is the first open-source Python library for fully automated calculation for a comprehensive set of polymer properties, using all-atom classical MD simulations. For a given polymer repeating unit with its chemical structure, the entire process of the MD simulation can be carried out fully automatically, including molecular modelling, equilibrium and non-equilibrium MD simulations, automatic determination of the completion of equilibration, scheduling of restarts in case of failure to converge, and property calculations in the post-process step. In this release, the library comprises the calculation of 62 properties at the amorphous state.
 
-## Requirement
-- Python 3.9, 3.10, 3.11, 3.12, 3.13
-- LAMMPS >= 3Mar20
-- rdkit >= 2020.03
-- psi4 >= 1.5
-- resp
-- dftd3-python
-- mdtraj >= 1.9
-- scipy
-- matplotlib
+## Installation and documentation
 
-## Installation and usage
-User manual and conda packages are currently in preparation.
+Use Linux or WSL2 with Python 3.9 or newer. For new scientific environments,
+use conda-forge and Python 3.14. LAMMPS is the standard MD backend (3 Mar 2020
+or newer, with the 30 Sep 2026 source release recommended). GROMACS 2026.4
+is the recommended alternative for compatible models and workflows. Psi4
+1.4 or newer supports QM workflows, with 1.11 recommended.
 
-[PyPI package](https://pypi.org/project/radonpy-pypi/) is available, but Psi4 can not be installed by pip install.
+- [Installation and environment checks](docs/source/installation.md)
+- [Getting Started](docs/source/getting_started/index.md)
+- [User Guide and backend support](docs/source/user_guide/index.md)
+- [Tutorials and examples](docs/source/tutorials/index.md)
+- [Build the local Sphinx documentation](docs/README.md)
 
-[PDF file](https://github.com/RadonPy/RadonPy/blob/develop/docs/RadonPy_tutorial_20220331.pdf) of RadonPy tutorial is available.
-
-### Installation for conda (for python=3.13, psi4=1.10):
-Notice: Runtime errors may occur in Psi4 when installed Python packages from different channels are mixed. Therefore, the option `-c conda-forge` should be added in the conda installation.
-
-1. Create conda environment
-```
-conda create -n radonpy python=3.13 -c conda-forge
-conda activate radonpy
-```
-
-2. Installation of requirement packages by conda
-```
-conda install -c conda-forge rdkit psi4 dftd3-python resp mdtraj psutil scipy pandas matplotlib pip
-```
-
-3. Installation of LAMMPS by conda
-```
-conda install -c conda-forge lammps
-```
-
-or manually build from source of [LAMMPS official site](https://www.lammps.org/).
-The preset module of solubility parameters requires to install TALLY package in LAMMPS.
-In this case, the environment variable must be set:
-```
-export LAMMPS_EXEC=<Path-to-LAMMPS-binary>
-```
-
-4. Installation of a beta test version of RadonPy (1.0b2) can be installed by
-```
-git clone https://github.com/RadonPy/RadonPy.git
-pip install --no-index --find-links=./RadonPy/dist/ radonpy-pypi
-```
-
-or an old version of RadonPy (0.2.x) can be installed by
-```
-pip install radonpy-pypi
-```
-
-
-5. (Optional) RadonPy for Bio-polymers (peptides, polysaccharides, water models (tip3p, tip4p, tip5p))
-```
-conda install -c conda-forge ambertools intermol
-```
-
-
-
-### Installation from PyPI
-RadonPy can be also installed by using only pip install. However, this intallation method can not install Psi4.
-
-- Without LAMMPS installation
-```
-pip install radonpy-pypi
-```
-This is minimal installation of RadonPy. Many functions, such as polymer structure builder, force field assignment, force field descriptor, 
-and tools for polymer informatics, are available, but automated DFT and MD simulations are not available.
-
-- With LAMMPS installation
-```
-pip install radonpy-pypi[lammps]
-```
-MD simulations are available in this installation, but DFT calculations (conformation search, cherge calculation, and electronic property calculation) are not available.
-
+The Python distribution is `radonpy-pypi` and the import is `radonpy`.
+[PyPI](https://pypi.org/project/radonpy-pypi/) serves published releases.
+For the version in this checkout use `python -m pip install .` inside
+the intended environment. Install Psi4 separately for QM. Use the
+installation guide to check the executable and source version.
 
 ## Features
 - Fully automated all-atom classical MD calculation for polymeric materials
@@ -134,8 +74,7 @@ MD simulations are available in this installation, but DFT calculations (conform
         - Solubility parameters (Hildebrand, dispersion term, electrostatic term)
         - Cohesive energy density
         - Dynamic dielectric properties
-	- Using LAMMPS and GROMACS as MD engines and Psi4 as the quantum chemistry engine.
-    - GROMACS is currently supported by selected MD presets.
+	- Using LAMMPS for MD and Psi4 for DFT, with GROMACS available for compatible MD workflows
 - Implementation of add-on like presets to allow for proper and easy execution of polymer MD calculations
 	- Equilibration MD (sim/preset/eq.py)
 	- Calculation of thermal conductivity with NEMD (sim/preset/tc.py)

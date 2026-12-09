@@ -1,0 +1,408 @@
+{
+  "B03/chains/smoke": {
+    "material": "PS",
+    "execution": "PASS",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "B03/chains/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "B04/pack/smoke": {
+    "material": "PS",
+    "execution": "PASS",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "B04/pack/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S01/resp/smoke": {
+    "material": "PE",
+    "execution": "PASS",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S01/resp/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/equilibrate/smoke": {
+    "material": "PS",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/equilibrate/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/additional/smoke": {
+    "material": "PS",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/additional/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/properties/smoke": {
+    "material": "PS",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S02/properties/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/mp/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/mp/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/decomposition/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/decomposition/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/langevin/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/langevin/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/gk/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S03/gk/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S04/tg/smoke": {
+    "material": "PMMA",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S04/tg/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S05/rerun/smoke": {
+    "material": "PS",
+    "execution": "FAIL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S05/rerun/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/index/smoke": {
+    "material": "PMMA",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/index/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/static/smoke": {
+    "material": "PE",
+    "execution": "PASS",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/static/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/single-point/smoke": {
+    "material": "PE",
+    "execution": "PASS",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/single-point/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/sos/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/sos/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/abbe/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S06/abbe/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S07/static/smoke": {
+    "material": "PMMA",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S07/static/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S07/field/smoke": {
+    "material": "PMMA",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S07/field/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S08/deform/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S08/deform/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S08/follow-up/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "S08/follow-up/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/equilibrate/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/equilibrate/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/additional/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/additional/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/properties/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/properties/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/resume/smoke": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G01/resume/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G02/sp/smoke": {
+    "material": "PE",
+    "execution": "FAIL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G02/sp/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G02/tg/smoke": {
+    "material": "PE",
+    "execution": "PARTIAL",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "G02/tg/scientific": {
+    "material": "PMMA",
+    "execution": "NOT_RUN",
+    "science": "NOT_RUN",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "I01/descriptors/smoke": {
+    "material": "PE",
+    "execution": "PASS",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "I01/descriptors/scientific": {
+    "material": "PE",
+    "execution": "NOT_RUN",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "A01/batch/smoke": {
+    "material": "PS",
+    "execution": "PARTIAL",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  },
+  "A01/batch/scientific": {
+    "material": "PS",
+    "execution": "NOT_RUN",
+    "science": "NOT_APPLICABLE",
+    "reference": "NOT_AVAILABLE",
+    "datasets": []
+  }
+}

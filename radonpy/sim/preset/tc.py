@@ -2381,7 +2381,20 @@ class EMD_GK(preset.Preset):
         ``'emd_TC-GK_last.dump'``), ``last_data`` (default
         ``'emd_TC-GK_last.data'``), ``pickle_file`` (default
         ``'emd_TC-GK_last.pickle'``), ``json_file`` (default
-        ``'emd_TC-GK_last.json'``). Forwarded to ``super().__init__``.
+        ``'emd_TC-GK_last.json'``). The supported ``pair_style`` is
+        ``'lj/charmm/coul/charmm'`` (default). The ``cutoff_in`` and
+        ``cutoff_out`` switching distances are in angstroms (defaults
+        ``8.0`` and ``12.0``). Other options are forwarded to the preset.
+
+    Notes
+    -----
+    The centroid stress used for heat flux requires a finite-range model.
+    Both Lennard-Jones and Coulomb interactions use the switching distances
+    without a KSpace solver. This differs from the NEMD presets' long-range
+    electrostatics. Assess cutoff sensitivity and correlation convergence
+    before interpreting the conductivity quantitatively.
+    The INTEL pair implementation is disabled because it lacks per-atom
+    stress support. KOKKOS requests use the existing CPU fallback.
     """
     def __init__(self, mol, prefix='', work_dir=None, save_dir=None, solver_path=None, no_traj=False, **kwargs):
         """Initialize EMD_GK. See the class docstring for parameters."""
@@ -2406,9 +2419,11 @@ class EMD_GK(preset.Preset):
         self.pickle_file = kwargs.get('pickle_file', 'emd_TC-GK_last.pickle')
         self.json_file = kwargs.get('json_file', 'emd_TC-GK_last.json')
 
+        self.pair_style = kwargs.get('pair_style', 'lj/charmm/coul/charmm')
+
 
     def exec(self, confId=0, step=10000000, time_step=0.2, temp=300.0, hfsample=5, hfcorrlen=5000,
-             omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
+             omp=1, mpi=1, gpu=0, intel='off', opt='auto', **kwargs):
         """Run the LAMMPS thermal transport workflow with equilibrium heat-flux
         sampling.
 
@@ -2436,7 +2451,8 @@ class EMD_GK(preset.Preset):
         gpu : int
             Number of GPU. Default is ``0``.
         intel : str or None
-            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+            LAMMPS Intel accelerator selection. Default is ``'off'``.
+            Disabled for this preset because per-atom stress is required.
         opt : str
             LAMMPS OPT accelerator selection, when used as an accelerator
             argument. Default is ``'auto'``.
@@ -2455,13 +2471,15 @@ class EMD_GK(preset.Preset):
         conformer and an orthorhombic cell. Writes simulation output and the final molecular state.
         A successful run updates ``self.mol``.
         """
+        self.make_lammps_input(confId=confId, step=step, time_step=time_step, temp=temp, hfsample=hfsample, hfcorrlen=hfcorrlen, **kwargs)
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
+        # The INTEL pair implementation does not provide per-atom stress.
+        intel = 'off'
         if lmp._use_kokkos(gpu):
             utils.radon_print('Centroid heat-flux calculation uses CPU forces for LAMMPS compatibility.', level=1)
             lmp.kokkos = 'off'
             gpu = omp = 0
             intel = opt = 'off'
-        self.make_lammps_input(confId=confId, step=step, time_step=time_step, temp=temp, hfsample=hfsample, hfcorrlen=hfcorrlen, **kwargs)
 
         dt1 = datetime.datetime.now()
         utils.radon_print('Thermal conductive simulation (Green-Kubo EMD) by LAMMPS is running...', level=1)
@@ -2519,6 +2537,14 @@ class EMD_GK(preset.Preset):
         bool
             True after writing the input files.
         """
+        if self.pair_style != 'lj/charmm/coul/charmm':
+            raise ValueError("EMD_GK requires lj/charmm/coul/charmm without KSpace.")
+        cutoffs = (self.cutoff_in, self.cutoff_out)
+        if (any(isinstance(value, (bool, np.bool_))
+                or not isinstance(value, (int, float, np.integer, np.floating))
+                or not np.isfinite(value) for value in cutoffs)
+                or not 0 < self.cutoff_in < self.cutoff_out):
+            raise ValueError("EMD_GK requires finite cutoffs with 0 < cutoff_in < cutoff_out.")
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -2599,7 +2625,7 @@ pair_modify     mix arithmetic
 special_bonds   amber
 neighbor        2.0 bin
 neigh_modify    delay 0 every 1 check yes
-kspace_style    pppm 1e-6
+# Centroid stress uses finite-range electrostatics without KSpace.
 
 %s
 read_data       ${dataf} %s

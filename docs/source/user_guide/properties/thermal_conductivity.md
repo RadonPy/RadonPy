@@ -1,0 +1,27 @@
+# Thermal conductivity
+
+## Quantities and prerequisites
+
+Use an equilibrated periodic model large enough to support a thermal gradient. {py:class}`radonpy.sim.preset.tc.NEMD_MP` swaps kinetic energy to drive reverse nonequilibrium heat transport. The analysis fits a gradient (K/m) and combines it with flux (W/m²) to estimate conductivity in W/(m K). Retain the log and the temperature and heat-flux profiles.
+
+## Workflow and standard settings
+
+AutoMD `3_tc.py` runs `exec(decomp=True, ...)` followed by {py:meth}`radonpy.sim.preset.tc.NEMD_MP_Analyze.calc_tc` with `decomp=True, save=True`. Library defaults used there are 5,000,000 integration steps at 0.2 fs, plus 500,000 decomposition steps. The analysis defaults to `init=4000` records and the end of the data unless `last` is supplied. Check `Tgrad_check` and the fitted intervals in the analysis. AutoMD records the gradient check as `check_tc`.
+
+## Quality and backend
+
+Verify a steady flux and a resolved gradient, compare sampling windows and system lengths, and inspect anisotropy and uncertainty over independent cells. {py:class}`radonpy.sim.preset.tc.NEMD_Langevin` applies hot/cold thermostat regions; {py:class}`radonpy.sim.preset.tc.EMD_GK` uses equilibrium correlations. These presets generate LAMMPS input.
+
+These thermal conductivity presets currently use LAMMPS and are not available through the GROMACS backend.
+
+Heat-flux decomposition requires compatible LAMMPS compute styles. When KOKKOS would otherwise be used, RadonPy automatically selects CPU execution for NEMD heat-flux decomposition and Green–Kubo calculations.
+
+The input-generation issues identified in earlier NEMD integration tests have been corrected in the current implementation. Short post-fix MP and Langevin engine tests passed. Scientific validation still requires converged gradients and heat fluxes, independent cells and checks on component decomposition.
+
+Before interpreting the calculated thermal conductivity, check the temperature gradient, heat-flux convergence, system-size dependence, and reproducibility across independent simulations.
+
+See [backend support](../backend_support.md) and [known limitations](../../known_limitations.md).
+
+## Green–Kubo electrostatics
+
+The CPU Green–Kubo preset uses `lj/charmm/coul/charmm` with 8 Å and 12 Å default switching cutoffs and no KSpace solver because centroid stress cannot use long-range KSpace. NEMD retains PPPM. A short PE run confirmed finite conductivity and autocorrelation profiles. Phase 5 will assess the cutoff dependence and convergence of the correlation integral.

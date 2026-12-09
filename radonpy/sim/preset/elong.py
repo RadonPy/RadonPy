@@ -742,7 +742,7 @@ class further_Additional(eq.Equilibration):
             ax.axvline(estimated_evalue, linewidth=1, linestyle='--', color='black')
             ax.fill_between(tuning_efield[:target_id], np.min(polarization[:target_id+1]), np.max(polarization[:target_id+1]), alpha=0.5, color='cyan', zorder=0)
             ax.legend(handles=[line1, line2], loc='lower left', bbox_to_anchor=(0, 1.0), fontsize=14)
-            ax.set_xlabel('Electric field / V$\mathrm{\AA}^{-1}$', fontsize=16)
+            ax.set_xlabel(r'Electric field / V$\mathrm{\AA}^{-1}$', fontsize=16)
             ax.set_ylabel(r'Polarization / Cm$^{-2}$', fontsize=16)
             fig.subplots_adjust(left=0.18, right=0.97, bottom=0.13, top=0.82)
             plt.show()
