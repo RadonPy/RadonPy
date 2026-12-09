@@ -10,6 +10,8 @@ import warnings
 from unittest.mock import patch
 import zlib
 
+import yaml
+
 from check_api_inventory import check_inventory, expected_entries, local_target, module_name
 from check_docs import RadonPyImportGuard, check_audit
 from check_numpydoc import classify
@@ -80,6 +82,31 @@ class DocsChecks(unittest.TestCase):
         self.assertIsNone(local_target("index.html", "https://example.test/guide", self.root))
         with self.assertRaises(ValueError):
             local_target("index.html", "../outside.html", self.root)
+
+    def test_missing_internal_link_target(self):
+        from check_api_inventory import inspect_links, load_pages
+
+        self.write("index.html", '<a href="missing.html#target">Guide</a>')
+        checked, errors = inspect_links(load_pages(self.root), self.root)
+        self.assertEqual(checked, 1)
+        self.assertTrue(any("missing.html" in error for error in errors))
+
+    def test_read_the_docs_and_workflow_contract(self):
+        repo = Path(__file__).resolve().parents[2]
+        config = yaml.safe_load((repo / ".readthedocs.yaml").read_text(encoding="utf-8"))
+        self.assertEqual(config, {
+            "version": 2,
+            "build": {"os": "ubuntu-24.04", "tools": {"python": "3.12"}},
+            "python": {"install": [{"requirements": "docs/requirements.txt"}]},
+            "sphinx": {"configuration": "docs/source/conf.py", "builder": "html", "fail_on_warning": True},
+        })
+        self.assertTrue((repo / config["sphinx"]["configuration"]).is_file())
+        self.assertTrue((repo / config["python"]["install"][0]["requirements"]).is_file())
+        workflow = yaml.load((repo / ".github/workflows/docs.yml").read_text(encoding="utf-8"),
+                             Loader=yaml.BaseLoader)
+        self.assertIn("workflow_dispatch", workflow["on"])
+        for event in ("pull_request", "push"):
+            self.assertIn(".readthedocs.yaml", workflow["on"][event]["paths"])
 
     def test_audit_thresholds(self):
         failures = check_audit(self.coverage([{

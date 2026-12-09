@@ -9,6 +9,7 @@ import re
 import sys
 
 from check_api_inventory import load_pages, reachable_pages
+from qa_paths import EXAMPLE_MATRIX
 
 
 TOCTREES = {
@@ -32,6 +33,7 @@ EXAMPLES = {
     "ENV-SCI": ("installation", "", ""),
     "LMP-BUILD": ("user_guide/lammps", "", ""),
 }
+
 EXAMPLES_DIR = Path("docs/examples/getting_started")
 MATRIX_FIELDS = ("example_id", "guide", "script", "notebook", "mode", "dependencies",
                  "engine", "required_inputs", "validation_level", "status", "evidence", "notes")
@@ -101,7 +103,7 @@ def guide_paths(root):
 
 
 def validate_examples(root):
-    matrix = root / "docs/phase3_1/EXAMPLE_MATRIX.csv"
+    matrix = root / EXAMPLE_MATRIX
     with matrix.open(encoding="utf-8", newline="") as source:
         reader = csv.DictReader(source)
         if tuple(reader.fieldnames or ()) != MATRIX_FIELDS:

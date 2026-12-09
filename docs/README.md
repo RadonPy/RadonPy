@@ -1,7 +1,6 @@
-# Build and check the RadonPy documentation
+# Build and maintain the RadonPy documentation
 
-Use Python 3.12 for the docs environment. From the repository root on Linux or
-WSL, set up an isolated environment outside the checkout.
+From the repository root, set up a Python 3.12 environment outside the checkout.
 
 ```sh
 python3.12 -m venv "$HOME/.venvs/radonpy-docs"
@@ -10,13 +9,14 @@ python -m pip install -r docs/requirements.txt
 python -m pip check
 ```
 
-On Windows, use `py -3.12 -m venv "$env:LOCALAPPDATA/radonpy-docs"` and
-activate it with `& "$env:LOCALAPPDATA/radonpy-docs/Scripts/Activate.ps1"`.
-The docs requirements are separate from the scientific simulation environment.
+On Windows, use `py -3.12 -m venv "$env:LOCALAPPDATA/radonpy-docs"` and activate it with
+`& "$env:LOCALAPPDATA/radonpy-docs/Scripts/Activate.ps1"`. The documentation
+environment uses the pinned dependencies in this directory. Use a separate
+RadonPy runtime for example calculations and notebook kernels.
 
 ## Build and review
 
-Run the same checks as the docs workflow from the repository root.
+Run the checks used by the documentation workflow.
 
 ```sh
 python -m unittest discover -s tools/docs -v
@@ -24,61 +24,59 @@ python -m unittest discover -s tools/docstrings -v
 python tools/docs/check_docs.py --out-dir docs/_build/qa --clean
 python tools/docs/check_guides.py --html docs/_build/html
 python tools/docs/check_tutorials.py --html docs/_build/html
-python -m http.server 8000 --directory docs/_build/html
+python -m http.server --bind 127.0.0.1 8000 --directory docs/_build/html
 ```
 
-Open [the local site](http://127.0.0.1:8000/) while the server is running.
-Stop the server with Ctrl+C. For day-to-day edits, omit `--clean` to reuse
-generated files. Clean mode removes only the configured generated AutoAPI
-sources and HTML. Keep generated files out of version control.
+Open [the local preview](http://127.0.0.1:8000/) and stop the server with Ctrl+C.
+The HTML and QA reports stay under `docs/_build/`. Clean mode removes generated
+AutoAPI sources and the HTML output before rebuilding. For an incremental build,
+omit `--clean`. Keep generated output outside version control.
 
-Edit API prose in the source docstrings. AutoAPI reads the package source
-without importing it. Napoleon renders NumPy-style docstrings and MyST
-renders the guide pages. The QA command runs the Phase 1 audit, static
-numpydoc checks, a strict Sphinx build, and inventory and local link checks.
-Use each tool's `--help` for standalone commands. Check warning locations
-against the defining docstrings. Keep RadonPy cross-references strict and
-use text for external types when the build has no offline inventory.
+Edit API documentation in the source docstrings. AutoAPI reads the source
+statically, Napoleon renders NumPy-style docstrings and MyST renders the guide
+pages. `check_docs.py` runs the Docstring audit, required numpydoc checks, the
+guarded strict build, API inventory and local link checks. The ordinary audit
+runs without a local review ledger. For an optional supplemental audit, pass
+an explicit `--review` CSV to `tools/docstrings/audit_docstrings.py`. The
+historical source-snapshot checks `check_source_integrity.py` and
+`verify_docstring_only.py` take explicit inputs and are outside regular
+acceptance.
 
-The lint command scans all package source files. Required checks cover
-missing docstrings, parameter declarations, and required return and yield
-documentation. Constructor parameter findings are accepted only when the
-Phase 1 audit confirms the class documents them. The CSV retains deferred
-editorial findings and local definitions outside the API inventory.
+When adding an API, review the expected counts and the public inventory from a
+clean build. When adding an executable example or tutorial, register it in the
+[QA tables](qa/README.md) and update the corresponding checker catalog. Use a
+Python 3.9-compatible script, share its execution path with the notebook, link
+both downloads and clear saved notebook output. Keep the tutorial page,
+notebook and CLI validation states synchronized. Run help, dry runs and scoped
+calculation tests separately. See the [artifact contract](qa/artifact_contract.md)
+for evidence and reference datasets. Maintainers retain detailed development
+records locally. The public QA tables provide the inputs for a clean checkout.
 
 ## Update dependencies
 
-In a fresh Python 3.12 environment, install `docs/requirements.in` and
-run `python -m pip freeze`. Update the pins in `docs/requirements.txt`,
-retaining platform markers for platform-specific packages. Recreate a second
-environment from those pins, run `pip check`, and rerun the clean QA command.
+Resolve `docs/requirements.in` in a fresh Python 3.12 environment and use
+`python -m pip freeze` to review pins for `docs/requirements.txt`. Preserve any
+platform markers. Reinstall from the proposed lock in a second environment,
+run `pip check` and repeat the clean documentation checks before merging.
 
-The Read the Docs example is kept under `docs/` for a later deployment phase.
+## Read the Docs
 
-## Maintain the User Guide and examples
+The [root configuration](../.readthedocs.yaml) selects Ubuntu 24.04, Python 3.12
+and the pinned docs requirements. Read the Docs performs a strict Sphinx HTML
+build. GitHub Actions runs the full guarded QA. A local equivalent of the
+standard HTML build is:
 
-Edit the MyST pages under `docs/source/` and add entries to the appropriate
-toctree. Link to the defining API with a fully qualified Python domain role.
-Record engine scope, protocol settings and validation evidence under
-`docs/phase3_1/`. Keep historical resources and their links intact.
+```sh
+python -m sphinx -b html -E -a -n -W --keep-going docs/source docs/_build/rtd-local-html
+```
 
-For executable examples, use a Python 3.9-compatible script as the source
-of the calculation. A companion notebook should call the same function
-with the same settings. Include the script with `literalinclude` and link
-both formats with the download role. Register the example in
-`EXAMPLE_MATRIX.csv` and extend `tools/docs/check_guides.py` when adding a new
-example. Clear notebook outputs before saving. Run the examples separately
-from the docs build in a RadonPy runtime environment, writing to a dedicated
-output directory. The docs workflow validates the sources and rendered
-navigation without starting Python kernels or scientific engines.
-
-## Maintain the tutorial catalog
-
-Keep the page, Python script and notebook under the same tutorial stem. Share
-calculations between the script and notebook. Validate installation-free CLI
-help and both dry-run modes, then run feasible science smoke checks separately
-in a runtime environment outside the checkout. Update the stage-specific
-`docs/phase3_2/TUTORIAL_MATRIX.csv` and sanitized evidence together, and keep
-the matching status notes on the page and notebook. The tutorial QA checks
-those notes, required downloads, Python 3.9 syntax and the reference manifest.
-Full-length production and reference results are Phase 5 work.
+After approving the branch for publication, a maintainer can connect the
+Read the Docs Community GitHub App to the approved repository, import the
+project, and point `latest` at the development branch containing the root
+configuration. Review the first build against its Git commit and verify
+navigation, API links, downloads and search. Once the public URL is verified,
+update the root README and confirm that a subsequent approved push builds
+automatically. Reserve `stable` for a release with matching source, docs and
+distribution. See the [configuration reference](https://docs.readthedocs.com/platform/stable/config-file/v2.html),
+[project tutorial](https://docs.readthedocs.com/platform/stable/tutorial/) and
+[version guide](https://docs.readthedocs.com/platform/stable/versions.html).

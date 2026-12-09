@@ -5,12 +5,14 @@ import ast
 import csv
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import sys
 
 from check_api_inventory import load_pages, reachable_pages
 from check_guides import DOWNLOAD, fenced
+from qa_paths import ARTIFACT_CONTRACT, BACKEND_MATRIX, ENVIRONMENT_MATRIX, PROTOCOLS, QA, TUTORIAL_MATRIX
 
 CATALOG = {
     "B03": ("beginner", "polymer_architectures", ("chains",)),
@@ -42,18 +44,17 @@ ROOT_PAGES = {"index", "workflow", "reference_results", "beginner/index", "scien
               "gromacs/index", "applications/index"}
 SOURCE = Path("docs/source/tutorials")
 EXAMPLES = Path("docs/examples/tutorials")
-INTERNAL = Path("docs/phase3_2")
 SHARED = {"tutorial_common.py", "materials.json", "tutorial_status.json"}
 SCIENCE_NOTE = "Full-length production calculations and quantitative scientific validation have not been performed."
 REFERENCE_NOTE = "Reference results are not yet available."
 
 GUIDE_FIELDS = {
-    "BACKEND_MATRIX.csv": ("feature backend implementation_status conditions validation_status "
-                           "source_locator test_evidence notes").split(),
-    "PROTOCOLS.csv": ("stage parameter library_default automd_value guide_recommendation unit "
-                      "source_locator applicability verification_status notes").split(),
-    "ENVIRONMENT_MATRIX.csv": ("environment_id os python radonpy_version radonpy_source component "
-                                "version build_features install_check smoke_check test_scope evidence notes").split(),
+    BACKEND_MATRIX: ("feature backend implementation_status conditions validation_status "
+                     "source_locator test_evidence notes").split(),
+    PROTOCOLS: ("stage parameter library_default automd_value guide_recommendation unit "
+                "source_locator applicability verification_status notes").split(),
+    ENVIRONMENT_MATRIX: ("environment_id os python radonpy_version radonpy_source component "
+                         "version build_features install_check smoke_check test_scope evidence notes").split(),
 }
 
 
@@ -122,14 +123,22 @@ def evidence_for(root, row):
     if status not in {"PASS", "PARTIAL", "FAIL"}:
         return
     path, sep, key = row["evidence"].partition("#")
-    if not sep or not path.startswith("evidence/") or not row["coverage"]:
+    if not sep or not key or not path.startswith("evidence/") or not path.endswith(".json") or not row["coverage"].strip():
         raise ValueError(f"Missing execution evidence for {row['tutorial_id']}/{row['substage']}")
-    data = json.loads(below(root / INTERNAL, path).read_text(encoding="utf-8"))[key]
-    if (not data.get("command") or "elapsed_seconds" not in data
-            or data["tutorial_id"] != row["tutorial_id"] or data["substage"] != row["substage"]
-            or data["mode"] != row["mode"] or data["material"] != row["material"]
+    records = json.loads(below(root / QA, path).read_text(encoding="utf-8"))
+    if not isinstance(records, dict) or key not in records:
+        raise ValueError(f"Missing execution evidence key: {path}#{key}")
+    data = records[key]
+    if not isinstance(data, dict):
+        raise ValueError(f"Invalid execution evidence record: {path}#{key}")
+    fields = ("tutorial_id", "substage", "material", "mode", "backend")
+    elapsed = data.get("elapsed_seconds")
+    if (not isinstance(data.get("command"), str) or not data["command"].strip()
+            or type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0
+            or type(data.get("exit_code")) is not int
+            or any(data.get(field) != row[field] for field in fields)
             or (status in {"PASS", "PARTIAL"}) != (data["exit_code"] == 0)):
-        raise ValueError(f"Execution evidence does not match registered status: {key}")
+        raise ValueError(f"Execution evidence does not match registered status: {path}#{key}")
 
 
 def verified_file(root, entry, max_size=10 * 1024 * 1024):
@@ -167,7 +176,7 @@ def science_for(root, row):
         return None
     if not name.startswith("evidence/scientific/") or not name.endswith(".json"):
         raise ValueError("Missing dedicated scientific evidence.")
-    base = root / INTERNAL
+    base = root / QA
     path = below(base, name)
     if path.is_symlink():
         raise ValueError("Scientific evidence must be a local file.")
@@ -298,7 +307,7 @@ def check_dataset_rows(root, rows, datasets):
 
 
 def verify_matrix(root):
-    rows = csv_rows(root / INTERNAL / "TUTORIAL_MATRIX.csv", HEADERS, HEADERS[:5])
+    rows = csv_rows(root / TUTORIAL_MATRIX, HEADERS, HEADERS[:5])
     for row in rows:
         key = row["tutorial_id"]
         if key not in CATALOG:
@@ -475,13 +484,12 @@ def check_reference_page(root, datasets):
 
 
 def check_guide_tables(root):
-    phase = root / "docs/phase3_1"
-    back = csv_rows(phase / "BACKEND_MATRIX.csv", GUIDE_FIELDS["BACKEND_MATRIX.csv"], ["feature", "backend"])
-    protocol = csv_rows(phase / "PROTOCOLS.csv", GUIDE_FIELDS["PROTOCOLS.csv"], ["stage", "parameter"])
-    environment = csv_rows(phase / "ENVIRONMENT_MATRIX.csv", GUIDE_FIELDS["ENVIRONMENT_MATRIX.csv"], ["environment_id"])
+    back = csv_rows(root / BACKEND_MATRIX, GUIDE_FIELDS[BACKEND_MATRIX], ["feature", "backend"])
+    protocol = csv_rows(root / PROTOCOLS, GUIDE_FIELDS[PROTOCOLS], ["stage", "parameter"])
+    environment = csv_rows(root / ENVIRONMENT_MATRIX, GUIDE_FIELDS[ENVIRONMENT_MATRIX], ["environment_id"])
     valid_status = {"PASS", "FAIL", "NOT_RUN", "BLOCKED", "NOT_APPLICABLE"}
     if any(row["install_check"] not in valid_status or row["smoke_check"] not in valid_status for row in environment):
-        raise ValueError("Unexpected Phase 3.1 environment status.")
+        raise ValueError("Unexpected documentation environment validation status.")
     table = (root / "docs/source/user_guide/backend_support.md").read_text(encoding="utf-8")
     for row in back:
         if (row["backend"] not in {"LAMMPS", "GROMACS"} or
@@ -522,10 +530,8 @@ def check_html(root, html, pages):
 
 
 def check(root, html=None):
-    for name in ("IMPLEMENTATION_REPORT.md", "REVISION_REPORT.md", "VALIDATION.md",
-                 "ARTIFACT_CONTRACT.md", "SOURCE_MAP.csv", "DEFERRED.md"):
-        if not (root / INTERNAL / name).is_file():
-            raise ValueError(f"Missing Phase 3.2 deliverable: {name}")
+    if not (root / ARTIFACT_CONTRACT).is_file():
+        raise ValueError(f"Missing artifact contract: {ARTIFACT_CONTRACT}")
     rows = verify_matrix(root)
     pages = check_files(root, rows)
     datasets = check_reference(root)

@@ -46,9 +46,9 @@ Set `--mode scientific` explicitly to run the research workflow after reviewing 
 
 ## Interpret the output
 
-**Observed limitation.** The short PS native rerun completed and produced nonfinite electrostatic SP components, so the full component analysis remains FAIL. See DOC-R05 and inspect the native output and analysis window.
+**Observed limitation.** The short PS native rerun completed and produced nonfinite electrostatic SP components, so the full component analysis remains FAIL. Inspect the native output and analysis window. See [Known limitations](../../known_limitations.md) for the cross-backend scope.
 
-Inspect ordering, box volumes and the representativeness of the sample in mixed systems. Negative components or invalid input may produce NaN or an error (DOC-R05). CED is J/cm³ and SP components are MPa½.
+Inspect ordering, box volumes and the representativeness of the sample in mixed systems. Negative components or invalid input can produce NaN or an error. CED is J/cm³ and SP components are MPa½.
 
 Continue with the [User Guide](../../user_guide/properties/solubility_parameters.md), {py:class}`radonpy.sim.preset.sp.Rerun` or the [tutorial catalog](../index.md).
 

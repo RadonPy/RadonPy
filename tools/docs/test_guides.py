@@ -1,4 +1,4 @@
-"""Exercise common failures in the Phase 3.1 guide checks."""
+"""Exercise common failures in the public guide checks."""
 
 import ast
 import csv
@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from check_guides import EXAMPLES_DIR, guide_paths, parse_python, validate_examples, validate_notebook
+from qa_paths import EXAMPLE_MATRIX
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -22,9 +23,9 @@ class GuideChecks(unittest.TestCase):
         shutil.copytree(ROOT / "docs/source", self.source,
                         ignore=shutil.ignore_patterns("autoapi"))
         shutil.copytree(ROOT / EXAMPLES_DIR, self.root / EXAMPLES_DIR)
-        matrix = self.root / "docs/phase3_1/EXAMPLE_MATRIX.csv"
+        matrix = self.root / EXAMPLE_MATRIX
         matrix.parent.mkdir()
-        shutil.copyfile(ROOT / "docs/phase3_1/EXAMPLE_MATRIX.csv", matrix)
+        shutil.copyfile(ROOT / EXAMPLE_MATRIX, matrix)
         self.matrix = matrix
 
     def test_required_example_download(self):
@@ -45,6 +46,19 @@ class GuideChecks(unittest.TestCase):
         path.write_text("{", encoding="utf-8")
         with self.assertRaises(json.JSONDecodeError):
             validate_notebook(path, script, "run_structure")
+
+    def test_missing_or_invalid_example_matrix(self):
+        valid = self.matrix.read_text(encoding="utf-8")
+        self.matrix.unlink()
+        with self.assertRaises(FileNotFoundError):
+            validate_examples(self.root)
+        self.matrix.write_text(valid.replace("example_id,", "bad_id,", 1), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unexpected columns"):
+            validate_examples(self.root)
+        lines = valid.splitlines()
+        self.matrix.write_text(valid + lines[1] + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "missing or unregistered examples"):
+            validate_examples(self.root)
 
     def test_unregistered_example_and_missing_page(self):
         with self.matrix.open(encoding="utf-8", newline="") as source:

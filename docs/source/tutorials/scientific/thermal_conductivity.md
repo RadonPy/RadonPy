@@ -46,7 +46,7 @@ Set `--mode scientific` explicitly to run the research workflow after reviewing 
 
 ## Interpret the output
 
-**Green–Kubo electrostatics.** The centroid stress compute requires finite-range electrostatics. The tested CPU path uses `lj/charmm/coul/charmm`, with 8 Å and 12 Å switching cutoffs for LJ and Coulomb interactions and no KSpace solver. The short PE run produced finite conductivity and autocorrelation profiles. Phase 5 will evaluate cutoff sensitivity and correlation convergence.
+**Green–Kubo electrostatics.** The centroid stress compute requires finite-range electrostatics. The tested CPU path uses `lj/charmm/coul/charmm`, with 8 Å and 12 Å switching cutoffs for LJ and Coulomb interactions and no KSpace solver. The preset disables INTEL acceleration and uses the CPU fallback when KOKKOS would be selected. An earlier short PE run produced finite conductivity and autocorrelation profiles. Cutoff sensitivity and correlation convergence still require quantitative validation.
 
 For fit diagnostics, non-decomposed MP and Langevin use the final thermo block. Decomposition selects the final production and decomposition blocks in order, including their shared boundary record. The full trace shows both blocks. The Scientific fit selects the positional `--analysis-init` (default 4000) and optional exclusive `--analysis-last` on both thermo and temperature profiles. Component decomposition reads its two full native flux profiles separately.
 

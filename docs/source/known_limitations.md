@@ -7,4 +7,4 @@
 - **RDKit linker checks.** When a fresh process has not loaded the stereochemistry submodule, this source can fail while constructing linkers. The introductory structure example imports that submodule explicitly. See [troubleshooting](user_guide/troubleshooting.md).
 - **Experimental and reserved APIs.** {py:mod}`radonpy.dev` contains experimental development workflows. {py:meth}`radonpy.sim.preset.tg.TGMD_analysis.quench` and {py:meth}`radonpy.sim.preset.tg.TGMD_analysis.continuous` are reserved.
 
-The {download}`review ledger <../docstrings/review.csv>` records the status of individual implementation and scientific questions.
+For details, see [Solubility parameters](user_guide/properties/solubility_parameters.md) and [Thermal conductivity](user_guide/properties/thermal_conductivity.md).

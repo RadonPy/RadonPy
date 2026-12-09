@@ -15,7 +15,7 @@ is the recommended alternative for compatible models and workflows. Psi4
 - [Getting Started](docs/source/getting_started/index.md)
 - [User Guide and backend support](docs/source/user_guide/index.md)
 - [Tutorials and examples](docs/source/tutorials/index.md)
-- [Build the local Sphinx documentation](docs/README.md)
+- [Build the Sphinx documentation from the development source](docs/README.md)
 
 The Python distribution is `radonpy-pypi` and the import is `radonpy`.
 [PyPI](https://pypi.org/project/radonpy-pypi/) serves published releases.

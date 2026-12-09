@@ -21,7 +21,7 @@ FIELDS = ("path", "qualified_name", "line", "check_code", "message",
 
 def classify(code, row, message):
     if row is None:
-        return "scope", "out_of_scope", "Local definition absent from the Phase 1 API inventory."
+        return "scope", "out_of_scope", "Local definition outside the API inventory."
     if (code == "PR01" and row["visibility"] == "constructor" and row["parameter_source"]
             and row["structural_status"] == "complete"):
         reported = set(re.findall(r"'(\*{0,2}\w+)'", message))
@@ -29,7 +29,7 @@ def classify(code, row, message):
         if reported and {name.lstrip("*") for name in reported} <= signature:
             return "false_positive", "accepted", f"Parameters are documented on {row['parameter_source']}."
     if code in {"RT01", "YD01"} and not row["returns_required"]:
-        return "false_positive", "accepted", "Phase 1 AST confirms no documented value path is required."
+        return "false_positive", "accepted", "The AST shows no value-returning path that requires documentation."
     if code in REQUIRED:
         return "required", "fix", "Checks required parameter, result or docstring structure."
     return "style", "deferred", "Editorial style or optional sections are outside this phase."

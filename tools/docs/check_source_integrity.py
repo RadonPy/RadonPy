@@ -1,4 +1,4 @@
-"""Compare the Phase 2 tree to its source snapshot and workspace manifest."""
+"""Optional historical Phase 2 comparison requiring an explicit source snapshot and manifest."""
 
 import argparse
 import os

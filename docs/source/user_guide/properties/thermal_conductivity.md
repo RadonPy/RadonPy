@@ -24,4 +24,4 @@ See [backend support](../backend_support.md) and [known limitations](../../known
 
 ## Green–Kubo electrostatics
 
-The CPU Green–Kubo preset uses `lj/charmm/coul/charmm` with 8 Å and 12 Å default switching cutoffs and no KSpace solver because centroid stress cannot use long-range KSpace. NEMD retains PPPM. A short PE run confirmed finite conductivity and autocorrelation profiles. Phase 5 will assess the cutoff dependence and convergence of the correlation integral.
+The CPU Green–Kubo preset uses `lj/charmm/coul/charmm` with 8 Å and 12 Å default switching cutoffs and no KSpace solver because centroid stress cannot use long-range KSpace. NEMD retains PPPM. The preset disables INTEL acceleration because its pair implementation lacks per-atom stress support. KOKKOS selects the CPU fallback. An earlier PE smoke test produced finite conductivity and autocorrelation profiles. Cutoff dependence and convergence of the correlation integral still require quantitative validation.

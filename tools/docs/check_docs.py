@@ -89,8 +89,7 @@ def main():
 
     commands = [
         ["-m", "pip", "check"],
-        [ROOT / "tools/docstrings/audit_docstrings.py", "--root", ROOT, "--review",
-         ROOT / "docs/docstrings/review.csv", "--out-dir", out],
+        [ROOT / "tools/docstrings/audit_docstrings.py", "--root", ROOT, "--out-dir", out],
     ]
     for command in commands:
         subprocess.run([sys.executable, *map(str, command)], cwd=ROOT, check=True)

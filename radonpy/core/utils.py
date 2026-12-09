@@ -17,6 +17,10 @@ import pickle
 import json
 from rdkit import Chem
 from rdkit.Chem import AllChem
+from rdkit.Chem.EnumerateStereoisomers import (
+    EnumerateStereoisomers,
+    StereoEnumerationOptions,
+)
 from . import const
 from ..ff import ff_class
 
@@ -1705,8 +1709,8 @@ def mol_from_smiles(smiles, coord=True, version=3, ez='E', chiral='S', stereoche
                     db_list.append(bond.GetIdx())
 
         # Enumerate stereo isomers
-        opts = Chem.EnumerateStereoisomers.StereoEnumerationOptions(unique=True, tryEmbedding=True)
-        isomers = tuple(Chem.EnumerateStereoisomers.EnumerateStereoisomers(mol, options=opts))
+        opts = StereoEnumerationOptions(unique=True, tryEmbedding=True)
+        isomers = tuple(EnumerateStereoisomers(mol, options=opts))
 
         if len(isomers) > 1:
             radon_print('%i candidates of stereoisomers were generated.' % len(isomers))

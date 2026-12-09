@@ -1,4 +1,4 @@
-"""Exercise Phase 3.2 contract failures without importing scientific packages."""
+"""Exercise public tutorial contracts without importing scientific packages."""
 
 import csv
 import hashlib
@@ -10,8 +10,10 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from check_tutorials import (CATALOG, HEADERS, check_files, check_html, check_reference, csv_rows,
-                             evidence_for, parse_python, science_for, check_dataset_rows, validation_notes, verify_matrix)
+from check_tutorials import (CATALOG, HEADERS, check, check_dataset_rows, check_files,
+                             check_guide_tables, check_html, check_reference, csv_rows,
+                             evidence_for, parse_python, science_for, validation_notes, verify_matrix)
+from qa_paths import ARTIFACT_CONTRACT, BACKEND_MATRIX, ENVIRONMENT_MATRIX, PROTOCOLS, QA, TUTORIAL_MATRIX
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,9 +67,9 @@ class TutorialChecks(unittest.TestCase):
             check_reference(self.root)
 
     def test_duplicate_row_and_invalid_status(self):
-        table = self.root / "docs/phase3_2/TUTORIAL_MATRIX.csv"
+        table = self.root / TUTORIAL_MATRIX
         table.parent.mkdir()
-        with (ROOT / "docs/phase3_2/TUTORIAL_MATRIX.csv").open(encoding="utf-8", newline="") as stream:
+        with (ROOT / TUTORIAL_MATRIX).open(encoding="utf-8", newline="") as stream:
             source = next(csv.DictReader(stream))
 
         def write(rows):
@@ -88,12 +90,80 @@ class TutorialChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing execution evidence"):
             evidence_for(self.root, dict(source, execution_status="PASS", evidence=""))
 
+    def test_missing_tutorial_matrix_and_row(self):
+        with self.assertRaises(FileNotFoundError):
+            verify_matrix(self.root)
+        shutil.copytree(ROOT / QA, self.root / QA)
+        matrix = self.root / TUTORIAL_MATRIX
+        records = matrix.read_text(encoding="utf-8").splitlines(keepends=True)
+        matrix.write_text("".join(records[:-1]), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "stage or mode is missing"):
+            verify_matrix(self.root)
+
+    def test_smoke_evidence_required_and_bound_to_registered_run(self):
+        row = next(row for row in verify_matrix(ROOT) if row["execution_status"] == "PARTIAL")
+        filename, key = row["evidence"].split("#", 1)
+        path = self.root / QA / filename
+        path.parent.mkdir(parents=True)
+        original = json.loads((ROOT / QA / filename).read_text(encoding="utf-8"))[key]
+        with self.assertRaises(FileNotFoundError):
+            evidence_for(self.root, row)
+        path.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Missing execution evidence key"):
+            evidence_for(self.root, row)
+        for field in ("substage", "material", "backend", "mode", "exit_code"):
+            with self.subTest(field=field):
+                changed = dict(original, **{field: 1 if field == "exit_code" else "different"})
+                path.write_text(json.dumps({key: changed}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    evidence_for(self.root, row)
+        path.write_text(json.dumps({key: original}), encoding="utf-8")
+        evidence_for(self.root, row)
+        for updates, message in (
+            ({"evidence": ""}, "Missing execution evidence"),
+            ({"coverage": ""}, "Missing execution evidence"),
+            ({"limitation": ""}, "Missing execution limitation"),
+            ({"execution_status": "FAIL"}, "does not match"),
+            ({"evidence": f"evidence/../elsewhere.json#{key}"}, "outside"),
+        ):
+            with self.subTest(updates=updates), self.assertRaisesRegex(ValueError, message):
+                evidence_for(self.root, dict(row, **updates))
+
+    def copy_public_inputs(self):
+        for directory in (QA, Path("docs/source"), Path("docs/examples/tutorials")):
+            shutil.copytree(ROOT / directory, self.root / directory,
+                            ignore=shutil.ignore_patterns("autoapi", "__pycache__", "runs"))
+
+    def test_public_qa_works_without_local_records_or_scientific_evidence(self):
+        self.copy_public_inputs()
+        check(self.root)
+        (self.root / ARTIFACT_CONTRACT).unlink()
+        with self.assertRaisesRegex(ValueError, "Missing artifact contract"):
+            check(self.root)
+
+    def test_public_guide_table_mutations(self):
+        self.copy_public_inputs()
+        check_guide_tables(self.root)
+        for name, valid, invalid, result in (
+            (BACKEND_MATRIX, "force-field and stage dependent", "Unknown preset", "Backend guide"),
+            (PROTOCOLS, "7 triples; 1 fs; 5 million production steps", "Invalid schedule", "protocol anchors"),
+            (ENVIRONMENT_MATRIX, ",PASS,PASS,", ",UNKNOWN,PASS,", "environment validation status"),
+        ):
+            with self.subTest(matrix=name):
+                path = self.root / name
+                source = path.read_text(encoding="utf-8")
+                self.assertIn(valid, source)
+                path.write_text(source.replace(valid, invalid, 1), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, result):
+                    check_guide_tables(self.root)
+                path.write_text(source, encoding="utf-8")
+
     def test_future_science_and_reference_contract(self):
         row = next(row for row in verify_matrix(ROOT)
                    if (row["tutorial_id"], row["substage"], row["mode"]) == ("S03", "gk", "scientific"))
         row.update(execution_status="PASS", scientific_status="PASS", reference_status="AVAILABLE",
                    scientific_evidence="evidence/scientific/test.json", reference_dataset_ids="gk-pe")
-        base = self.root / "docs/phase3_2/evidence/scientific"
+        base = self.root / QA / "evidence/scientific"
         base.mkdir(parents=True)
         evidence = base / "test.json"
         sample = b"window,value\n1,0.1\n"
@@ -227,6 +297,22 @@ class TutorialChecks(unittest.TestCase):
                 check_html(self.root, self.root, {"scientific/equilibration"})
         with self.assertRaises(SyntaxError):
             parse_python("match n:\n    case 0: pass\n", "bad.py")
+
+    def test_notebook_opt_in_and_outputs(self):
+        for folder in ("docs/source/tutorials", "docs/examples/tutorials"):
+            shutil.copytree(ROOT / folder, self.root / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        records = verify_matrix(ROOT)
+        nb = self.root / "docs/examples/tutorials/qm_preparation.ipynb"
+        original = nb.read_text(encoding="utf-8")
+        nb.write_text(original.replace("allow_scientific = False", "allow_scientific = True"),
+                      encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "opt-in defaults"):
+            check_files(self.root, records)
+        data = json.loads(original)
+        next(cell for cell in data["cells"] if cell["cell_type"] == "code")["execution_count"] = 1
+        nb.write_text(json.dumps(data), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "must be cleared"):
+            check_files(self.root, records)
 
     def test_roundtrip_parameter_and_connectivity_mutation(self):
         script = ROOT / "docs/examples/getting_started/first_structure.py"
