@@ -6,6 +6,7 @@
 # ff.gaff2 module
 # ******************************************************************************
 
+"""Extend GAFF assignment with the GAFF2 database and typing rules."""
 import os
 from ..core import utils
 from .gaff import GAFF
@@ -14,22 +15,31 @@ __version__ = '1.0b1'
 
 
 class GAFF2(GAFF):
-    """
+    """Assign GAFF2 parameters using the inherited GAFF workflow.
+
     gaff2.GAFF2() class (base class: gaff.GAFF)
 
     Forcefield object with typing rules for Gaff2 model.
     By default reads data file in forcefields subdirectory.
 
-    Attributes:
-        ff_name: gaff2
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: fourier
-        improper_style: cvff
-        ff_class: 1
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+
+    Attributes
+    ----------
+    ff_name: gaff2
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: fourier
+    improper_style: cvff
+    ff_class: 1
     """
     def __init__(self, db_file=None):
+        """Initialize GAFF2. See the class docstring for parameters."""
         if db_file is None:
             db_file = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ff_dat', 'gaff2.json')
         super().__init__(db_file)
@@ -47,16 +57,19 @@ class GAFF2(GAFF):
 
 
     def assign_ptypes_atom(self, p):
-        """
-        GAFF2.assign_ptypes_atom
+        """Assign nonbonded atom types atom.
 
         GAFF2 specific particle typing rules for atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
 

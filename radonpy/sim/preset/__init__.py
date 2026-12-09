@@ -6,12 +6,43 @@
 # preset.__init__ module
 # ******************************************************************************
 
+"""Provide shared configuration and path handling for simulation presets."""
 import os
 import numpy as np
 from ...core import utils
 
 class Preset():
+    """Initialize shared state for a molecular dynamics preset.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Input molecule, deep-copied before force-field style defaults are
+        installed.
+    prefix : str
+        Filename prefix. A nonempty value is stored with a trailing underscore.
+        Default is ``''``.
+    work_dir : str or None
+        Working directory. None uses the current directory. Default is
+        ``None``.
+    save_dir : str or None
+        Analysis output directory. None uses analyze under work_dir. The
+        constructor creates the directory if absent. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    **kwargs : dict
+        Read in_file, top_file, pdb_file, log_file, dump_file, xtc_file,
+        last_str, and last_data. Also read pair_style (lj/charmm/coul/long),
+        cutoff_in (8 Å), cutoff_out (12 Å), neighbor_dis (2 Å), kspace_style
+        (pppm), and kspace_style_accuracy (1e-6).
+
+    Notes
+    -----
+    Force-field style properties on the copied molecule override or supply the
+    preset's bonded and pair styles.
+    """
     def __init__(self, mol, prefix='', work_dir=None, save_dir=None, solver_path=None, **kwargs):
+        """Initialize Preset. See the class docstring for parameters."""
         self.mol = utils.deepcopy_mol(mol)
         self.prefix = prefix if prefix == '' else prefix+'_'
         self.work_dir = work_dir if work_dir is not None else './'

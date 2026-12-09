@@ -6,6 +6,7 @@
 # core.utils module
 # ******************************************************************************
 
+"""Manage molecule properties, topology records, and file interchange."""
 import os
 import re
 import psutil
@@ -23,16 +24,39 @@ __version__ = '1.0b2'
 
 
 class Angle():
-    """
-        utils.Angle() object
+    """Store a three-atom angle term.
+
+    Parameters
+    ----------
+    a : int
+        Zero-based atom index a.
+    b : int
+        Zero-based atom index b.
+    c : int
+        Zero-based atom index c.
+    ff : object
+        Force-field coefficient record exposing ``to_dict``.
+
+    Notes
+    -----
+    The atom fields are zero-based RDKit indices, and ``ff`` holds the supplied
+    coefficient object.
     """
     def __init__(self, a, b, c, ff):
+        """Initialize Angle. See the class docstring for parameters."""
         self.a = a
         self.b = b
         self.c = c
         self.ff = ff
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``a``, ``b``, ``c``, ``ff``.
+        """
         dic = {
             'a': int(self.a),
             'b': int(self.b),
@@ -43,10 +67,28 @@ class Angle():
 
 
 class Dihedral():
-    """
-        utils.Dihedral() object
+    """Store a four-atom torsion term.
+
+    Parameters
+    ----------
+    a : int
+        Zero-based atom index a.
+    b : int
+        Zero-based atom index b.
+    c : int
+        Zero-based atom index c.
+    d : int
+        Zero-based atom index d.
+    ff : object
+        Force-field coefficient record exposing ``to_dict``.
+
+    Notes
+    -----
+    The atom fields are zero-based RDKit indices, and ``ff`` holds the supplied
+    coefficient object.
     """
     def __init__(self, a, b, c, d, ff):
+        """Initialize Dihedral. See the class docstring for parameters."""
         self.a = a
         self.b = b
         self.c = c
@@ -54,6 +96,13 @@ class Dihedral():
         self.ff = ff
 
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``a``, ``b``, ``c``, ``d``, ``ff``.
+        """
         dic = {
             'a': int(self.a),
             'b': int(self.b),
@@ -65,10 +114,28 @@ class Dihedral():
 
 
 class Improper():
-    """
-        utils.Improper() object
+    """Store a four-atom improper term.
+
+    Parameters
+    ----------
+    a : int
+        Zero-based atom index a.
+    b : int
+        Zero-based atom index b.
+    c : int
+        Zero-based atom index c.
+    d : int
+        Zero-based atom index d.
+    ff : object
+        Force-field coefficient record exposing ``to_dict``.
+
+    Notes
+    -----
+    The atom fields are zero-based RDKit indices, and ``ff`` holds the supplied
+    coefficient object.
     """
     def __init__(self, a, b, c, d, ff):
+        """Initialize Improper. See the class docstring for parameters."""
         self.a = a
         self.b = b
         self.c = c
@@ -76,6 +143,13 @@ class Improper():
         self.ff = ff
 
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``a``, ``b``, ``c``, ``d``, ``ff``.
+        """
         dic = {
             'a': int(self.a),
             'b': int(self.b),
@@ -86,10 +160,30 @@ class Improper():
         return dic
 
 class CMAP():
-    """
-        utils.CMAP() object
+    """Store a five-atom coupled-torsion term.
+
+    Parameters
+    ----------
+    a : int
+        Zero-based atom index a.
+    b : int
+        Zero-based atom index b.
+    c : int
+        Zero-based atom index c.
+    d : int
+        Zero-based atom index d.
+    e : int
+        Zero-based atom index e.
+    ff : object
+        Force-field coefficient record exposing ``to_dict``.
+
+    Notes
+    -----
+    The atom fields are zero-based RDKit indices, and ``ff`` holds the supplied
+    coefficient object.
     """
     def __init__(self, a, b, c, d, e, ff):
+        """Initialize CMAP. See the class docstring for parameters."""
         self.a = a
         self.b = b
         self.c = c
@@ -98,6 +192,13 @@ class CMAP():
         self.ff = ff
 
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``a``, ``b``, ``c``, ``d``, ``e``, ``ff``.
+        """
         dic = {
             'a': int(self.a),
             'b': int(self.b),
@@ -110,7 +211,32 @@ class CMAP():
 
         
 class Cell():
+    """Store orthorhombic cell boundaries and derived dimensions.
+
+    Parameters
+    ----------
+    xhi : float or None
+        Upper x boundary in angstroms.
+    xlo : float or None
+        Lower x boundary in angstroms.
+    yhi : float or None
+        Upper y boundary in angstroms.
+    ylo : float or None
+        Lower y boundary in angstroms.
+    zhi : float or None
+        Upper z boundary in angstroms.
+    zlo : float or None
+        Lower z boundary in angstroms.
+
+    Attributes
+    ----------
+    dx, dy, dz : float
+        Side lengths, computed once as upper minus lower bounds, in angstroms.
+    volume : float
+        Product of the three side lengths, in cubic angstroms.
+    """
     def __init__(self, xhi, xlo, yhi, ylo, zhi, zlo):
+        """Initialize Cell. See the class docstring for parameters."""
         self.xhi = xhi
         self.xlo = xlo
         self.yhi = yhi
@@ -123,6 +249,13 @@ class Cell():
         self.volume = self.dx * self.dy * self.dz
 
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``xhi``, ``xlo``, ``yhi``, ``ylo``, ``zhi``, ``zlo``.
+        """
         dic = {
             'xhi': float(self.xhi),
             'xlo': float(self.xlo),
@@ -135,10 +268,25 @@ class Cell():
 
 
 class RadonPyError(Exception):
+    """Signal an error through the RadonPy logging interface."""
     pass
 
 
 def radon_print(text, level=0):
+    """Write a RadonPy log message or raise a RadonPy error.
+
+    Parameters
+    ----------
+    text : str
+        Message text.
+    level : int
+        RadonPy severity level. Default is ``0``.
+
+    Notes
+    -----
+    Output is filtered by ``const.print_level``. The error level raises
+    ``RadonPyError``.
+    """
     if level == 0:
         text = 'RadonPy debug info: '+text
     elif level == 1:
@@ -153,19 +301,19 @@ def radon_print(text, level=0):
 
 
 def set_mol_id(mol, pdb=True):
-    """
-    utils.set_mol_id
+    """Set molecular ID.
 
-    Set molecular ID
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    pdb : bool
+        Update the ChainId of PDB. Default is ``True``.
 
-    Args:
-        mol: RDkit Mol object
-
-    Optional args:
-        pdb: Update the ChainId of PDB (boolean)
-
-    Returns:
-        Rdkit Mol object
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
     """
 
     molid = 1
@@ -196,16 +344,19 @@ def set_mol_id(mol, pdb=True):
 
 
 def count_mols(mol):
-    """
-    utils.count_mols
+    """Count molecule IDs in an RDKit molecular system.
 
     Count number of molecules
 
-    Args:
-        mol: RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
 
-    Returns:
-        Number of molecules (int)
+    Returns
+    -------
+    int
+        Molecule count derived from the topology and stored IDs.
     """
 
     fragments = Chem.GetMolFrags(mol, asMols=True)
@@ -213,20 +364,22 @@ def count_mols(mol):
 
 
 def remove_atom(mol, idx, angle_fix=False):
-    """
-    utils.remove_atom
+    """Remove a specific atom from RDkit Mol object.
 
-    Remove a specific atom from RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    idx : int
+        Atom index of removing atom in RDkit Mol object.
+    angle_fix : bool
+        Fix information of bond angles, dihedral angles, and improper angles.
+        Default is ``False``.
 
-    Args:
-        mol: RDkit Mol object
-        idx: Atom index of removing atom in RDkit Mol object
-
-    Options:
-        angle_fix: Fix information of bond angles, dihedral angles, and improper angles. (boolean)
-
-    Returns:
-        RDkit Mol object
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
     """
 
     angles_copy = {}
@@ -318,18 +471,24 @@ def remove_atom(mol, idx, angle_fix=False):
 
 
 def add_bond(mol, idx1, idx2, order=Chem.rdchem.BondType.SINGLE):
-    """
-    utils.add_bond
+    """Add a new bond in RDkit Mol object.
 
-    Add a new bond in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    idx1 : int
+        Atom index adding a new bond.
+    idx2 : int
+        Atom index adding a new bond.
+    order : rdkit.Chem.BondType
+        Bond order passed to the RDKit topology editor. Default is
+        ``Chem.rdchem.BondType.SINGLE``.
 
-    Args:
-        mol: RDkit Mol object
-        idx1, idx2: Atom index adding a new bond (int)
-        order: bond order (RDkit BondType object, ex. Chem.rdchem.BondType.SINGLE)
-
-    Returns:
-        RDkit Mol object
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
     """
 
     # Copy the extended attributes
@@ -351,17 +510,21 @@ def add_bond(mol, idx1, idx2, order=Chem.rdchem.BondType.SINGLE):
 
 
 def remove_bond(mol, idx1, idx2):
-    """
-    utils.remove_bond
+    """Remove a specific bond in RDkit Mol object.
 
-    Remove a specific bond in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    idx1 : int
+        Atom index removing a specific bond.
+    idx2 : int
+        Atom index removing a specific bond.
 
-    Args:
-        mol: RDkit Mol object
-        idx1, idx2: Atom index removing a specific bond (int)
-
-    Returns:
-        RDkit Mol object
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
     """
 
     # Copy the extended attributes
@@ -383,17 +546,26 @@ def remove_bond(mol, idx1, idx2):
 
 
 def add_angle(mol, a, b, c, ff=None):
-    """
-    utils.add_angle
+    """Add a new angle in RDkit Mol object.
 
-    Add a new angle in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index adding a new angle.
+    b : int
+        Atom index adding a new angle.
+    c : int
+        Atom index adding a new angle.
+    ff : object
+        Force field supplying parameter assignment or coefficients. Default is
+        ``None``.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c: Atom index adding a new angle (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'angles'):
@@ -406,17 +578,23 @@ def add_angle(mol, a, b, c, ff=None):
 
 
 def remove_angle(mol, a, b, c):
-    """
-    utils.remove_angle
+    """Remove a specific angle in RDkit Mol object.
 
-    Remove a specific angle in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index removing a specific angle.
+    b : int
+        Atom index removing a specific angle.
+    c : int
+        Atom index removing a specific angle.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c: Atom index removing a specific angle (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'angles'):
@@ -439,17 +617,28 @@ def remove_angle(mol, a, b, c):
 
 
 def add_dihedral(mol, a, b, c, d, ff=None):
-    """
-    utils.add_dihedral
+    """Add a new dihedral in RDkit Mol object.
 
-    Add a new dihedral in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index adding a new dihedral.
+    b : int
+        Atom index adding a new dihedral.
+    c : int
+        Atom index adding a new dihedral.
+    d : int
+        Atom index adding a new dihedral.
+    ff : object
+        Force field supplying parameter assignment or coefficients. Default is
+        ``None``.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c, d: Atom index adding a new dihedral (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'dihedrals'):
@@ -462,17 +651,25 @@ def add_dihedral(mol, a, b, c, d, ff=None):
     
 
 def remove_dihedral(mol, a, b, c, d):
-    """
-    utils.remove_dihedral
+    """Remove a specific dihedral in RDkit Mol object.
 
-    Remove a specific dihedral in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index removing a specific dihedral.
+    b : int
+        Atom index removing a specific dihedral.
+    c : int
+        Atom index removing a specific dihedral.
+    d : int
+        Zero-based atom index d.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c: Atom index removing a specific dihedral (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'dihedrals'):
@@ -495,17 +692,28 @@ def remove_dihedral(mol, a, b, c, d):
 
 
 def add_improper(mol, a, b, c, d, ff=None):
-    """
-    utils.add_improper
+    """Add a new imploper in RDkit Mol object.
 
-    Add a new imploper in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index adding a new imploper.
+    b : int
+        Atom index adding a new imploper.
+    c : int
+        Atom index adding a new imploper.
+    d : int
+        Atom index adding a new imploper.
+    ff : object
+        Force field supplying parameter assignment or coefficients. Default is
+        ``None``.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c, d: Atom index adding a new imploper (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'impropers'):
@@ -518,17 +726,25 @@ def add_improper(mol, a, b, c, d, ff=None):
     
 
 def remove_improper(mol, a, b, c, d):
-    """
-    utils.remove_improper
+    """Remove a specific improper in RDkit Mol object.
 
-    Remove a specific improper in RDkit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    a : int
+        Atom index removing a specific improper.
+    b : int
+        Atom index removing a specific improper.
+    c : int
+        Atom index removing a specific improper.
+    d : int
+        Zero-based atom index d.
 
-    Args:
-        mol: RDkit Mol object
-        a, b, c: Atom index removing a specific improper (int)
-
-    Returns:
-        boolean
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     if not hasattr(mol, 'impropers'):
@@ -554,19 +770,19 @@ def remove_improper(mol, a, b, c, d):
 
 
 def MolToPDBBlock(mol, confId=0):
-    """
-    utils.MolToPDBBlock
+    """Convert RDKit Mol object to PDB block.
 
-    Convert RDKit Mol object to PDB block
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
 
-    Args:
-        mol: RDkit Mol object
-
-    Optional args:
-        confId: Target conformer ID (int)
-
-    Returns:
-        PDB block (str, array)
+    Returns
+    -------
+    list of str
+        PDB records for the selected conformer.
     """
 
     coord = mol.GetConformer(confId).GetPositions()
@@ -634,20 +850,21 @@ def MolToPDBBlock(mol, confId=0):
 
 
 def MolToPDBFile(mol, filename, confId=0):
-    """
-    utils.MolToPDBFile
+    """Convert RDKit Mol object to PDB file.
 
-    Convert RDKit Mol object to PDB file
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    filename : str
+        Output pdb filename.
+    confId : int
+        Target conformer ID. Default is ``0``.
 
-    Args:
-        mol: RDkit Mol object
-        filename: Output pdb filename (str)
-
-    Optional args:
-        confId: Target conformer ID (int)
-
-    Returns:
-        Success or fail (boolean)
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
     """
 
     mol = set_mol_id(mol)
@@ -666,6 +883,19 @@ def MolToPDBFile(mol, filename, confId=0):
 
 
 def StructureFromXYZFile(filename):
+    """Read atomic coordinates from XYZ trajectory text.
+
+    Parameters
+    ----------
+    filename : str
+        Path of the file.
+
+    Returns
+    -------
+    list of list
+        Parsed XYZ frames. Each atom record holds the element and its three
+        Cartesian coordinates.
+    """
     with open(filename, 'r') as fh:
         lines = [s.strip() for s in fh.readlines()]
 
@@ -699,6 +929,20 @@ def StructureFromXYZFile(filename):
 
 def MolToExXYZBlock(mol, confId=0):
 
+    """Format a conformer as an extended XYZ coordinate block.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    list of str
+        Extended XYZ record lines for the selected conformer.
+    """
     XYZBlock = Chem.MolToXYZBlock(mol, confId=confId)
     XYZBlock = XYZBlock.split('\n')
     if mol.GetConformer(confId).HasProp('cell_xhi'):
@@ -715,6 +959,23 @@ def MolToExXYZBlock(mol, confId=0):
 
 def MolToExXYZFile(mol, filename, confId=0):
 
+    """Write a conformer in extended XYZ format.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    filename : str
+        Path of the file.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    bool
+        True after writing the output file, or False when the block could not
+        be built.
+    """
     XYZBlock = MolToExXYZBlock(mol, confId=confId)
     if XYZBlock is None: return False
     with open(filename, 'w') as fh:
@@ -729,12 +990,38 @@ def MolToExXYZFile(mol, filename, confId=0):
 
 
 def MolToJSON(mol, file, useRDKitExtensions=False):
+    """Write a molecule and its associated RadonPy data as JSON.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    file : str or path-like
+        File path used by the reader or writer.
+    useRDKitExtensions : bool
+        Enable use RDKit Extensions when true. Default is ``False``.
+    """
     json_dict = MolToJSON_dict(mol, useRDKitExtensions=useRDKitExtensions)
     with open(file, mode='w') as f:
         json.dump(json_dict, f, indent=2)
 
 
 def MolToJSON_dict(mol, useRDKitExtensions=False):
+    """Encode a molecule and its RadonPy properties as a JSON-compatible mapping.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    useRDKitExtensions : bool
+        Enable use RDKit Extensions when true. Default is ``False``.
+
+    Returns
+    -------
+    dict
+        RDKit JSON with RadonPy extensions for metadata, cell, and supported
+        force-field records.
+    """
     Chem.SanitizeMol(mol)
     if hasattr(Chem.rdMolInterchange, 'JSONWriteParameters'):
         params = Chem.rdMolInterchange.JSONWriteParameters()
@@ -920,6 +1207,18 @@ def MolToJSON_dict(mol, useRDKitExtensions=False):
 
 
 def JSONToMol(file):
+    """Read a molecule and its associated RadonPy data from a JSON file.
+
+    Parameters
+    ----------
+    file : str or path-like
+        File path used by the reader or writer.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Resulting molecular structure.
+    """
     with open(file, mode='r') as f:
         json_dict = json.load(f)
     mol = JSONToMol_dict(json_dict)
@@ -927,12 +1226,36 @@ def JSONToMol(file):
 
 
 def JSONToMol_str(json_str):
+    """Deserialize a molecule from RadonPy JSON text.
+
+    Parameters
+    ----------
+    json_str : str
+        Text in RadonPy's molecule JSON format.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Resulting molecular structure.
+    """
     json_dict = json.loads(json_str)
     mol = JSONToMol_dict(json_dict)
     return mol
 
 
 def JSONToMol_dict(json_dict):
+    """Rebuild an RDKit molecule and its RadonPy properties from a mapping.
+
+    Parameters
+    ----------
+    json_dict : dict
+        Mapping produced by the RadonPy molecule JSON writer.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Restored molecule.
+    """
     radonpy_ext = None
     for ext in json_dict['molecules'][0]['extensions']:
         if 'name' in ext and ext['name'] == 'radonpy_extention':
@@ -1106,16 +1429,49 @@ def JSONToMol_dict(json_dict):
 
 
 def picklable(mol=None):
+    """Enable RDKit property serialization for pickling.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol or None
+        Molecule on which to operate. Default is ``None``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
+    """
     Chem.SetDefaultPickleProperties(Chem.PropertyPickleOptions.AllProps)
     return mol
 
 
 def restore_picklable(mol=None):
     # Backward campatibility
+    """Restore picklable.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol or None
+        Molecule on which to operate. Default is ``None``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
+    """
     return mol
 
 
 def pickle_dump(mol, path):
+    """Serialize a molecule with its properties to a pickle file.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    path : str or path-like
+        Filesystem path.
+    """
     Chem.SanitizeMol(mol)
     mol = picklable(mol)
     with open(path, mode='wb') as f:
@@ -1123,6 +1479,18 @@ def pickle_dump(mol, path):
 
 
 def pickle_load(path):
+    """Load a molecule from a pickle file.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Filesystem path.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Resulting molecular structure.
+    """
     try:
         with open(path, mode='rb') as f:
             mol = pickle.load(f)
@@ -1147,6 +1515,18 @@ def pickle_load(path):
 
 
 def deepcopy_mol(mol):
+    """Create an independent copy of an RDKit molecule and its RadonPy metadata.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Deep copy of the input molecule.
+    """
     mol = picklable(mol)
     copy_mol = deepcopy(mol)
 
@@ -1154,6 +1534,13 @@ def deepcopy_mol(mol):
 
 
 def cpu_count():
+    """Report the number of available CPU slots.
+
+    Returns
+    -------
+    int
+        Logical CPU count determined for the current execution environment.
+    """
     try:
         cpu_count = len(os.sched_getaffinity(0))
     except AttributeError as e:
@@ -1165,10 +1552,36 @@ def cpu_count():
 
 
 def tqdm_stub(it, **kwargs):
+    """Pass an iterable through when no progress-bar implementation is used.
+
+    Parameters
+    ----------
+    it : iterable
+        Iterable used by the caller.
+    **kwargs : dict
+        Accepted by the signature and unused in this implementation.
+
+    Returns
+    -------
+    iterable
+        The input iterable.
+    """
     return it
 
 
 def star2h(smiles):
+    """Encode wildcard linkers as isotope-labeled hydrogen in SMILES.
+
+    Parameters
+    ----------
+    smiles : str
+        SMILES representation of the input structure.
+
+    Returns
+    -------
+    str
+        SMILES with converted linker tokens.
+    """
     smiles = smiles.replace('[*]', '[3H]')
     smiles = re.sub(r'\[([0-9]+)\*\]', lambda m: '[%iH]' % int(int(m.groups()[0])+2), smiles)
     smiles = smiles.replace('*', '[3H]')
@@ -1178,6 +1591,18 @@ def star2h(smiles):
 
 
 def h2star(smiles):
+    """Convert isotope-labeled linker hydrogens back to wildcards.
+
+    Parameters
+    ----------
+    smiles : str
+        SMILES representation of the input structure.
+
+    Returns
+    -------
+    str
+        SMILES with converted wildcard tokens.
+    """
     smiles = smiles.replace('[65534H-]', '[LP-]')
     smiles = smiles.replace('[65535H]', '[X]')
     smiles = smiles.replace('[3H]', '*')
@@ -1190,6 +1615,31 @@ def h2star(smiles):
 
 def mol_from_smiles(smiles, coord=True, version=3, ez='E', chiral='S', stereochemistry_control=True, sanitize=True):
 
+    """Build an RDKit molecule from SMILES with optional geometry and
+    stereochemistry.
+
+    Parameters
+    ----------
+    smiles : str
+        SMILES representation of the input structure.
+    coord : array_like
+        Cartesian coordinates. Default is ``True``.
+    version : int
+        Embedding procedure selector. Default is ``3``.
+    ez : {'E', 'Z'}
+        Requested configuration at eligible double bonds. Default is ``'E'``.
+    chiral : {'R', 'S'}
+        Requested configuration at eligible stereocenters. Default is ``'S'``.
+    stereochemistry_control : bool
+        Enable stereochemistry control when true. Default is ``True``.
+    sanitize : bool
+        Enable sanitize when true. Default is ``True``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol or None
+        Molecule after the operation. None when no molecule is produced.
+    """
     smi = star2h(smiles)
     l = re.findall(r'\[([0-9]+)H\]', smi)
     labels = [int(x) for x in l if int(x) >= 3]
@@ -1341,6 +1791,22 @@ def mol_from_smiles(smiles, coord=True, version=3, ez='E', chiral='S', stereoche
 
 def mol_from_pdb(pdb_file, charge=False, proximityBonding=True):
 
+    """Read a PDB structure into an RDKit molecule.
+
+    Parameters
+    ----------
+    pdb_file : str or None
+        Path used for PDB file.
+    charge : bool
+        Enable charge when true. Default is ``False``.
+    proximityBonding : bool
+        Enable proximity Bonding when true. Default is ``True``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
+    """
     mol = Chem.MolFromPDBFile(pdb_file, removeHs=False, proximityBonding=proximityBonding)
 
     # read charges
@@ -1382,6 +1848,20 @@ def mol_from_pdb(pdb_file, charge=False, proximityBonding=True):
 
 def is_in_ring(ab, max_size=10):
 
+    """Test for in ring.
+
+    Parameters
+    ----------
+    ab : rdkit.Chem.Atom or rdkit.Chem.Bond
+        Object whose ring membership is queried.
+    max_size : int
+        Largest ring size to check. Default is ``10``.
+
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
+    """
     for i in range(3, max_size+1):
         if ab.IsInRingSize(int(i)):
             return True
@@ -1389,6 +1869,13 @@ def is_in_ring(ab, max_size=10):
 
 
 def picklable_const():
+    """Collect values of process settings for distribution to spawned workers.
+
+    Returns
+    -------
+    dict
+        Picklable settings keyed by their names in ``core.const``.
+    """
     c = {}
     for v in dir(const):
         if v.count('__') != 2 and v != 'os':
@@ -1397,6 +1884,18 @@ def picklable_const():
 
 
 def restore_const(c):
+    """Restore RadonPy process settings from a saved mapping.
+
+    Parameters
+    ----------
+    c : dict
+        Settings produced by ``picklable_const``.
+
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
+    """
     for k, v in c.items():
         setattr(const, k, v)
     return True

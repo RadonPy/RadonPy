@@ -9,3 +9,4 @@
 #from .pcff import PCFF
 #from .tip3p import TIP3P
 
+"""Collect force-field assignment and descriptor modules."""

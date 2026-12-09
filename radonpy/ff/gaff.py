@@ -6,6 +6,7 @@
 # ff.gaff module
 # ******************************************************************************
 
+"""Assign General Amber Force Field types and parameters to RDKit molecules."""
 import numpy as np
 import os
 import json
@@ -18,22 +19,31 @@ __version__ = '1.0b2'
 
 
 class GAFF():
-    """
+    """Assign GAFF parameters to an RDKit molecule.
+
     gaff.GAFF() class
 
     Forcefield object with typing rules for Gaff model.
     By default reads data file in forcefields subdirectory.
 
-    Attributes:
-        ff_name: gaff
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: fourier
-        improper_style: cvff
-        ff_class: 1
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+
+    Attributes
+    ----------
+    ff_name: gaff
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: fourier
+    improper_style: cvff
+    ff_class: 1
     """
     def __init__(self, db_file=None):
+        """Initialize GAFF. See the class docstring for parameters."""
         if db_file is None:
             db_file = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ff_dat', 'gaff.json')
         self.param = self.load_ff_json(db_file)
@@ -68,22 +78,27 @@ class GAFF():
 
 
     def ff_assign(self, mol, charge=None, retryMDL=True, useMDL=True):
-        """
-        GAFF.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         GAFF force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        charge : str or None
+            Optional charge model passed to the charge assignment routine.
+            Default is ``None``.
+        retryMDL : bool
+            Retry assignment using MDL aromaticity model if default aromaticity
+            model is failure.
+        useMDL : bool
+            Assignment using MDL aromaticity model. Default is ``True``.
 
-        Optional args:
-            charge: Method of charge assignment. If None, charge assignment is skipped. 
-            retryMDL: Retry assignment using MDL aromaticity model if default aromaticity model is failure (boolean)
-            useMDL: Assignment using MDL aromaticity model (boolean)
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if useMDL:
@@ -116,16 +131,19 @@ class GAFF():
 
 
     def assign_ptypes(self, mol):
-        """
-        GAFF.assign_ptypes
+        """Assign nonbonded atom types.
 
         GAFF specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -145,16 +163,19 @@ class GAFF():
 
 
     def assign_ptypes_atom(self, p):
-        """
-        GAFF2.assign_ptypes_atom
+        """Assign nonbonded atom types atom.
 
         GAFF2 specific particle typing rules for atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
 
@@ -538,13 +559,22 @@ class GAFF():
 
 
     def assign_special_ptype(self, mol):
-        """
-        GAFF.assign_special_ptype
-        
-            Assignment of special particle type in GAFF
+        """Assign special ptype.
+
+        Assignment of special particle type in GAFF
             C: cc, cd, ce, cf, cg, ch, cp, cq
             N: nc, nd, ne, nf
             P: pc, pd, pe, pf
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         for p in mol.GetAtoms():
             self.assign_special_ptype_atom(p)
@@ -554,6 +584,18 @@ class GAFF():
         
     def assign_special_ptype_atom(self, p):
         # Replacement of ce to cf
+        """Assign special ptype atom.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if p.GetProp('ff_type') in self.conj_chain: # Chain
             for b in p.GetBonds():
                 if b.GetBondTypeAsDouble() == 2 or b.GetBondTypeAsDouble() == 3:
@@ -595,6 +637,20 @@ class GAFF():
 
 
     def set_ptype(self, p, pt):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', self.param.pt[pt].epsilon)
         p.SetDoubleProp('ff_sigma', self.param.pt[pt].sigma)
@@ -603,16 +659,19 @@ class GAFF():
         
         
     def assign_btypes(self, mol):
-        """
-        GAFF.assign_btypes
+        """Assign bond types.
 
         GAFF specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -625,16 +684,19 @@ class GAFF():
     
 
     def assign_btypes_bond(self, b):
-        """
-        GAFF.assign_btypes_bond
+        """Assign bond types bond.
 
         GAFF specific bond typing rules for a bond.
 
-        Args:
-            b: rdkit bond object
+        Parameters
+        ----------
+        b : int
+            Rdkit bond object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         ba = b.GetBeginAtom().GetProp('ff_type')
@@ -669,6 +731,20 @@ class GAFF():
 
 
     def set_btype(self, b, bt):
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if bt not in self.param.bt:
             return False
             
@@ -680,16 +756,19 @@ class GAFF():
         
 
     def assign_atypes(self, mol):
-        """
-        GAFF.assign_atypes
+        """Assign angle terms.
 
         GAFF specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -703,16 +782,23 @@ class GAFF():
         
 
     def assign_atypes_atom(self, mol, p, replace=False):
-        """
-        GAFF.assign_atypes_atom
+        """Assign angle terms atom.
 
         GAFF specific angle typing rules for an atom.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        replace : bool
+            Enable replace when true. Default is ``False``.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         b = p.GetIdx()
@@ -786,6 +872,25 @@ class GAFF():
 
     def empirical_angle_param(self, mol, a, b, c):
 
+        """Estimate missing GAFF angle coefficients from existing parameter
+        tables.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+
+        Returns
+        -------
+        bool
+            True when the check succeeds and False otherwise.
+        """
         param_C = {'H':0.000, 'C':1.339, 'N':1.300, 'O':1.249, 'F':0.000, 'Cl':0.000, 'Br':0.000, 'I':0.000, 'P':0.906, 'S':1.448, 'Si': 0.894}
         param_Z = {'H':0.784, 'C':1.183, 'N':1.212, 'O':1.219, 'F':1.166, 'Cl':1.272, 'Br':1.378, 'I':1.398, 'P':1.620, 'S':1.280, 'Si': 1.016}
 
@@ -883,6 +988,26 @@ class GAFF():
         
 
     def set_atype(self, mol, a, b, c, at):
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if at not in self.param.at:
             return False
     
@@ -902,16 +1027,19 @@ class GAFF():
 
 
     def assign_dtypes(self, mol):
-        """
-        GAFF.assign_dtypes
+        """Assign torsion terms.
 
         GAFF specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -925,16 +1053,23 @@ class GAFF():
 
 
     def assign_dtypes_bond(self, mol, bond, replace=False):
-        """
-        GAFF.assign_dtypes
+        """Assign torsion terms bond.
 
         GAFF specific dihedral typing rules for a bond.
-        
-        Args:
-            bond: rdkit bond object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        bond : rdkit.Chem.Bond
+            Rdkit bond object.
+        replace : bool
+            Enable replace when true. Default is ``False``.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         p1 = bond.GetBeginAtom()
@@ -1004,6 +1139,28 @@ class GAFF():
 
 
     def set_dtype(self, mol, a, b, c, d, dt):
+        """Set dtype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        dt : str
+            Dihedral force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if dt not in self.param.dt:
             pt = dt.split(',')
             dt1 = 'X,%s,%s,X' % (pt[1], pt[2])
@@ -1036,16 +1193,19 @@ class GAFF():
 
 
     def assign_itypes(self, mol):
-        """
-        GAFF.assign_itypes
+        """Assign improper terms.
 
         GAFF specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -1057,16 +1217,23 @@ class GAFF():
 
 
     def assign_itypes_atom(self, mol, p, replace=False):
-        """
-        GAFF.assign_itypes_atom
+        """Assign improper terms atom.
 
         GAFF specific improper typing rules for an atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
+        replace : bool
+            Enable replace when true. Default is ``False``.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         if p.GetTotalDegree() == 3:
             a = p.GetIdx()
@@ -1128,6 +1295,28 @@ class GAFF():
 
 
     def set_itype(self, mol, a, b, c, d, it):
+        """Set itype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        it : str
+            Improper force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if it not in self.param.it:
             pt = it.split(',')
             it1 = '%s,X,%s,%s' % (pt[0], pt[2], pt[3])
@@ -1156,6 +1345,18 @@ class GAFF():
 
 
     def load_ff_json(self, json_file):
+        """Read the parameter tables from a force-field JSON database.
+
+        Parameters
+        ----------
+        json_file : str
+            Path to the force-field parameter JSON file.
+
+        Returns
+        -------
+        Container
+            Force-field parameter tables indexed by type.
+        """
         with open(json_file) as f:
             j = json.loads(f.read())
 
@@ -1211,21 +1412,38 @@ class GAFF():
             
     
     class Container(object):
+        """Store force-field tables loaded from the parameter database."""
         pass
 
 
     ## Backward compatibility
     class Angle_ff():
-        """
-            GAFF.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -1235,10 +1453,23 @@ class GAFF():
         
         
     class Dihedral_ff():
-        """
-            GAFF.Dihedral_ff() object
+        """Store coefficients for a Fourier dihedral term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : sequence of float
+            Fourier amplitudes. Default is ``[]``.
+        d0 : sequence of float
+            Phase offsets in degrees. Default is ``[]``.
+        m : int or None
+            Number of Fourier terms. Default is ``None``.
+        n : sequence of int
+            Periodicities for the component terms. Default is ``[]``.
         """
         def __init__(self, ff_type=None, k=[], d0=[], m=None, n=[]):
+            """Initialize Dihedral_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = np.array(k)
             self.d0 = np.array(d0)
@@ -1247,6 +1478,13 @@ class GAFF():
             self.n = np.array(n)
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``d0``, ``m``, ``n``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': [float(x) for x in self.k],
@@ -1258,16 +1496,34 @@ class GAFF():
 
         
     class Improper_ff():
-        """
-            GAFF.Improper_ff() object
+        """Store coefficients for a CVFF improper term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Improper torsion energy amplitude. Default is ``None``.
+        d0 : int
+            Sign coefficient. Default is ``-1``.
+        n : int or None
+            Improper torsion periodicity. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, d0=-1, n=None):
+            """Initialize Improper_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.d0 = d0
             self.n = n
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``d0``, ``n``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),

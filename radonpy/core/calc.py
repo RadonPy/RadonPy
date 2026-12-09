@@ -6,6 +6,9 @@
 # core.calc module
 # ******************************************************************************
 
+"""Calculate molecular geometry, atom properties, and molecular mechanics
+quantities.
+"""
 import numpy as np
 import math
 import socket
@@ -56,6 +59,19 @@ if const.mpi4py_avail:
 
 def fix_trans(coord):
     # Centering
+    """Center Cartesian coordinates at their arithmetic centroid.
+
+    Parameters
+    ----------
+    coord : array_like
+        Cartesian coordinates of shape (n_atoms, 3).
+
+    Returns
+    -------
+    numpy.ndarray
+        Centered coordinates with the input shape. Integer inputs are promoted
+        by the mean and subtraction. The input is unchanged.
+    """
     m = np.mean(coord, axis=0)
     tx = coord - m
     return tx
@@ -63,6 +79,26 @@ def fix_trans(coord):
 
 def fix_rot(coord, ref):
     # Kabsch algorithm
+    """Rotate coordinates onto a reference by the Kabsch algorithm.
+
+    Parameters
+    ----------
+    coord : numpy.ndarray
+        Real Cartesian coordinates of shape (n_atoms, 3).
+    ref : array_like
+        Reference coordinates of shape (n_atoms, 3) in matching atom order.
+        NumPy converts this input when forming the dot product.
+
+    Returns
+    -------
+    numpy.ndarray
+        Rotated coordinates with shape (n_atoms, 3).
+
+    Notes
+    -----
+    The SVD rotation excludes reflections and leaves both inputs unchanged.
+    Center both coordinate sets first to remove translations.
+    """
     H = np.dot(coord.T, ref)
     U, s, Vt = np.linalg.svd(H, full_matrices=True)
     d = (np.linalg.det(Vt) * np.linalg.det(U)) < 0.0
@@ -76,6 +112,20 @@ def fix_rot(coord, ref):
 
 
 def rmsd(coord, ref):
+    """Calculate the root-mean-square displacement after centering and alignment.
+
+    Parameters
+    ----------
+    coord : array_like
+        Cartesian coordinates of shape (n_atoms, 3).
+    ref : array_like
+        Reference coordinates in matching atom order with shape (n_atoms, 3).
+
+    Returns
+    -------
+    float
+        RMS displacement in the same length units as the inputs.
+    """
     x = fix_trans(coord)
     ref = fix_trans(ref)
     x = fix_rot(x, ref)
@@ -85,6 +135,18 @@ def rmsd(coord, ref):
 
 
 def set_coord(atom):
+    """Copy stored coordinate properties to Python attributes on an RDKit atom.
+
+    Parameters
+    ----------
+    atom : rdkit.Chem.Atom
+        Atom with double properties ``x``, ``y``, and ``z``.
+
+    Returns
+    -------
+    rdkit.Chem.Atom
+        The same atom with attributes ``x``, ``y``, and ``z``.
+    """
     atom.x = atom.GetDoubleProp('x')
     atom.y = atom.GetDoubleProp('y')
     atom.z = atom.GetDoubleProp('z')
@@ -92,6 +154,20 @@ def set_coord(atom):
     
     
 def centering_mol(mol, confId=0):
+    """Center the selected conformer in place.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Centered Cartesian coordinates of shape (n_atoms, 3), in angstroms.
+    """
     coord = mol.GetConformer(confId).GetPositions()
     coord = fix_trans(coord)
 
@@ -102,6 +178,26 @@ def centering_mol(mol, confId=0):
 
 
 def fix_rot_mol(mol, ref, confId=0):
+    """Rotate the selected conformer onto a reference in place.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    ref : array_like
+        Reference coordinates in matching atom order, in angstroms.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Rotated Cartesian coordinates of shape (n_atoms, 3), in angstroms.
+
+    Notes
+    -----
+    The rotation does not center the coordinates. See ``fix_rot``.
+    """
     coord = mol.GetConformer(confId).GetPositions()
     coord = fix_rot(coord, ref)
     
@@ -112,6 +208,24 @@ def fix_rot_mol(mol, ref, confId=0):
 
 
 def distance(a, b):
+    """Calculate the Euclidean distance between two atoms.
+
+    Parameters
+    ----------
+    a : rdkit.Chem.Atom
+        First atom with stored ``x``, ``y``, and ``z`` double properties.
+    b : rdkit.Chem.Atom
+        Second atom with the same coordinate properties.
+
+    Returns
+    -------
+    float
+        Distance in the units of the stored atom coordinates.
+
+    Notes
+    -----
+    Copies the properties onto both atoms as Python attributes.
+    """
     a = set_coord(a)
     b = set_coord(b)
     dis = sqrt((b.x - a.x)**2 + (b.y - a.y)**2 + (b.z - a.z)**2)
@@ -120,18 +234,70 @@ def distance(a, b):
     
     
 def distance_matrix(coord1, coord2=None):
+    """Calculate all pairwise Euclidean distances between coordinate sets.
+
+    Parameters
+    ----------
+    coord1 : array_like
+        First coordinate set of shape (n, d).
+    coord2 : array_like or None
+        Second coordinate set of shape (m, d). None uses the first set. Default
+        is ``None``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array of shape (len(coord1), len(coord2)) in input length units.
+    """
     coord1 = np.array(coord1)
     coord2 = np.array(coord2) if coord2 is not None else coord1
     return np.sqrt(np.sum((coord1[:, np.newaxis, :] - coord2[np.newaxis, :, :])**2, axis=-1))
 
 
 def distance_matrix_mol(mol1, mol2=None):
+    """Calculate pairwise distances using conformer ID 0.
+
+    Parameters
+    ----------
+    mol1 : rdkit.Chem.Mol
+        First input molecule.
+    mol2 : rdkit.Chem.Mol or None
+        Second molecule. None computes distances within mol1. Default is
+        ``None``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Pairwise distances in angstroms with one row per atom of mol1.
+    """
     coord1 = np.array(mol1.GetConformer(0).GetPositions())
     coord2 = np.array(mol2.GetConformer(0).GetPositions()) if mol2 is not None else coord1
     return np.sqrt(np.sum((coord1[:, np.newaxis, :] - coord2[np.newaxis, :, :])**2, axis=-1))
 
 
 def angle(a, b, c, rad=False):
+    """Calculate the angle at the second position.
+
+    Parameters
+    ----------
+    a : rdkit.Chem.Atom
+        First atom with stored x, y, and z double properties.
+    b : rdkit.Chem.Atom
+        Second atom with stored x, y, and z double properties.
+    c : rdkit.Chem.Atom
+        Third atom with stored x, y, and z double properties.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Angle in degrees by default or radians when ``rad`` is true.
+
+    Notes
+    -----
+    Copies each atom's stored coordinates to Python attributes.
+    """
     a = set_coord(a)
     b = set_coord(b)
     c = set_coord(c)
@@ -143,6 +309,28 @@ def angle(a, b, c, rad=False):
 
 
 def angle_coord(a, b, c, rad=False):
+    """Calculate the angle at the second position.
+
+    Parameters
+    ----------
+    a : array_like
+        First Cartesian position with three components.
+    b : array_like
+        Second Cartesian position with three components.
+    c : array_like
+        Third Cartesian position with three components.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Angle in degrees by default or radians when ``rad`` is true.
+
+    Notes
+    -----
+    Degenerate geometries can produce NaN.
+    """
     va = np.array([a[0]-b[0], a[1]-b[1], a[2]-b[2]])
     vc = np.array([c[0]-b[0], c[1]-b[1], c[2]-b[2]])
 
@@ -150,6 +338,27 @@ def angle_coord(a, b, c, rad=False):
 
 
 def angle_vec(va, vc, rad=False):
+    """Calculate the unsigned angle between two vectors.
+
+    Parameters
+    ----------
+    va : array_like
+        First vector.
+    vc : array_like
+        Second vector.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Angle in [0, 180] degrees or [0, π] radians. An undefined angle can be
+        NaN.
+
+    Notes
+    -----
+    The normalized dot product is clipped to [-1, 1] before applying arccos.
+    """
     vcos = np.dot(va, vc) / (
         np.linalg.norm(va) * np.linalg.norm(vc)
     )
@@ -160,6 +369,22 @@ def angle_vec(va, vc, rad=False):
 
 
 def angle_vec_matrix(vec1, vec2, rad=False):
+    """Calculate pairwise unsigned angles between rows of two arrays.
+
+    Parameters
+    ----------
+    vec1 : array_like
+        First array of vectors of shape (n, d).
+    vec2 : array_like
+        Second array of vectors of shape (m, d).
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Angles of shape (n, m). Zero-length vectors can yield NaN.
+    """
     vec1 = np.asarray(vec1)
     vec2 = np.asarray(vec2)
 
@@ -174,6 +399,21 @@ def angle_vec_matrix(vec1, vec2, rad=False):
 
 
 def find_liner_angle(mol, confId=0):
+    """Test for a bonded angle strictly above 175 degrees.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    bool
+        True if a pair of distinct neighbors makes an angle in (175, 180]
+        degrees.
+    """
     coord = mol.GetConformer(confId).GetPositions()
 
     for p in mol.GetAtoms():
@@ -195,6 +435,30 @@ def find_liner_angle(mol, confId=0):
 
 
 def dihedral(a, b, c, d, rad=False):
+    """Calculate the signed torsion across the second and third positions.
+
+    Parameters
+    ----------
+    a : rdkit.Chem.Atom
+        First atom with stored x, y, and z double properties.
+    b : rdkit.Chem.Atom
+        Second atom with stored x, y, and z double properties.
+    c : rdkit.Chem.Atom
+        Third atom with stored x, y, and z double properties.
+    d : rdkit.Chem.Atom
+        Fourth atom with stored x, y, and z double properties.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Angle in degrees by default or radians when ``rad`` is true.
+
+    Notes
+    -----
+    Copies each atom's stored coordinates to Python attributes.
+    """
     a = set_coord(a)
     b = set_coord(b)
     c = set_coord(c)
@@ -209,6 +473,30 @@ def dihedral(a, b, c, d, rad=False):
 
 
 def dihedral_coord(a, b, c, d, rad=False):
+    """Calculate the signed torsion across the second and third positions.
+
+    Parameters
+    ----------
+    a : array_like
+        First Cartesian position with three components.
+    b : array_like
+        Second Cartesian position with three components.
+    c : array_like
+        Third Cartesian position with three components.
+    d : array_like
+        Fourth Cartesian position with three components.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Angle in degrees by default or radians when ``rad`` is true.
+
+    Notes
+    -----
+    Degenerate geometries can produce NaN.
+    """
     va = np.array([a[0]-b[0], a[1]-b[1], a[2]-b[2]])
     vb = np.array([b[0]-c[0], b[1]-c[1], b[2]-c[2]])
     vc = np.array([c[0]-b[0], c[1]-b[1], c[2]-b[2]])
@@ -218,6 +506,26 @@ def dihedral_coord(a, b, c, d, rad=False):
 
 
 def dihedral_vec(va, vc, vb, vd, rad=False):
+    """Calculate a signed torsion from four displacement vectors.
+
+    Parameters
+    ----------
+    va : array_like
+        Displacement from the second point to the first.
+    vc : array_like
+        Displacement from the second point to the third.
+    vb : array_like
+        Displacement from the third point to the second.
+    vd : array_like
+        Displacement from the third point to the fourth.
+    rad : bool
+        Return radians when true and degrees otherwise. Default is ``False``.
+
+    Returns
+    -------
+    float
+        Signed torsion in degrees or radians. Degenerate planes can yield NaN.
+    """
     vcross1 = np.cross(va, vc)
     vcross2 = np.cross(vb, vd)
     vcos = np.dot(vcross1, vcross2) / (np.linalg.norm(vcross1) * np.linalg.norm(vcross2))
@@ -235,6 +543,27 @@ def dihedral_vec(va, vc, vb, vd, rad=False):
 
 
 def rotate_rod(coord, vec, theta, center=np.array([0., 0., 0.])):
+    """Rotate points about an axis using Rodrigues' formula.
+
+    Parameters
+    ----------
+    coord : array_like
+        Cartesian coordinates of shape (n_atoms, 3).
+    vec : array_like
+        Three-component real axis vector. The function normalizes a nonzero
+        vector before rotating.
+    theta : float
+        Rotation angle in radians.
+    center : array_like
+        A point on the axis in coordinate units. Default is ``np.array([0.0,
+        0.0, 0.0])``.
+
+    Returns
+    -------
+    array_like
+        A new array for a nonzero axis. A zero-length axis returns ``coord``
+        itself.
+    """
     if np.linalg.norm(vec) == 0.0:
         return coord
     
@@ -253,6 +582,24 @@ def rotate_rod(coord, vec, theta, center=np.array([0., 0., 0.])):
 
 
 def grad_lj_rigid_tr(coord1, coord2, sigma=2.7, epsilon=0.1):
+    """Calculate the Lennard-Jones gradient on the first set of positions.
+
+    Parameters
+    ----------
+    coord1 : array_like
+        First set of Cartesian coordinates.
+    coord2 : array_like or None
+        Second set of Cartesian coordinates.
+    sigma : float
+        Lennard-Jones length scale in coordinate units. Default is ``2.7``.
+    epsilon : float
+        Lennard-Jones energy scale. Default is ``0.1``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Summed gradient over the second set, with the shape of coord1.
+    """
     delta1 = (coord1[:, np.newaxis, :] - coord2[np.newaxis, :, :])
     dist_matrix = distance_matrix(coord1, coord2)
     lj_c = -24 * epsilon * ( (2 * sigma**12 * dist_matrix**(-14)) - (sigma**6 * dist_matrix**(-8)) )
@@ -261,6 +608,41 @@ def grad_lj_rigid_tr(coord1, coord2, sigma=2.7, epsilon=0.1):
 
 
 def wrap(coord, xhi, xlo, yhi, ylo, zhi, zlo):
+    """Wrap Cartesian coordinates into an orthorhombic cell.
+
+    Parameters
+    ----------
+    coord : array_like
+        Cartesian coordinates of shape (n_atoms, 3).
+    xhi : float or None
+        Upper x boundary in angstroms.
+    xlo : float or None
+        Lower x boundary in angstroms.
+    yhi : float or None
+        Upper y boundary in angstroms.
+    ylo : float or None
+        Lower y boundary in angstroms.
+    zhi : float or None
+        Upper z boundary in angstroms.
+    zlo : float or None
+        Lower z boundary in angstroms.
+
+    Returns
+    -------
+    numpy.ndarray
+        Floating-point copy of shape (n_atoms, 3) with periodic components in
+        [lo, hi).
+
+    Raises
+    ------
+    ValueError
+        If an axis has only one bound or its length is nonfinite or nonpositive.
+
+    Notes
+    -----
+    Modulo wrapping supports displacements spanning multiple cell lengths.
+    Leave both bounds as None to skip an axis.
+    """
     wcoord = np.array(coord, dtype=float, copy=True)
 
     for i, (hi, lo) in enumerate([
@@ -292,12 +674,55 @@ def wrap(coord, xhi, xlo, yhi, ylo, zhi, zlo):
 
 
 def wrap_mol(mol, confId=0):
+    """Wrap the selected conformer's coordinates into the molecule's cell.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wrapped coordinates of shape (n_atoms, 3), in angstroms.
+
+    Notes
+    -----
+    The molecule is copied before centering fragments. That centering step uses
+    conformer ID 0.
+    """
     mol = mol_trans_in_cell(mol)
     coord = np.array(mol.GetConformer(confId).GetPositions())
     return wrap(coord, mol.cell.xhi, mol.cell.xlo, mol.cell.yhi, mol.cell.ylo, mol.cell.zhi, mol.cell.zlo)
 
 
 def wrap_cubic(coord, length):
+    """Wrap coordinates into a cubic cell centered at the origin.
+
+    Parameters
+    ----------
+    coord : array_like
+        Cartesian coordinates.
+    length : float
+        Positive finite half-length of the cell in the same units as coord. The
+        full cell length is twice this value.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wrapped array with the input shape and values in [-length, length).
+
+    Raises
+    ------
+    ValueError
+        If length is nonfinite or nonpositive.
+
+    Notes
+    -----
+    Modulo wrapping supports displacements spanning multiple cell lengths.
+    """
     if not np.isfinite(length) or length <= 0.0:
         raise ValueError(
             "Cell half-length must be finite and positive."
@@ -310,6 +735,24 @@ def wrap_cubic(coord, length):
 
 
 def wrap_cubic_mol(mol, confId=0):
+    """Wrap a conformer into a centered cubic cell using ``mol.cell.xhi``.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Wrapped coordinates of shape (n_atoms, 3), in angstroms.
+
+    Notes
+    -----
+    The stored x upper bound is used as the half-length.
+    """
     coord = np.array(mol.GetConformer(confId).GetPositions())
     length = mol.cell.xhi
     return wrap_cubic(coord, length)
@@ -317,6 +760,25 @@ def wrap_cubic_mol(mol, confId=0):
 
 def mol_trans_in_cell(mol, confId=0):
 
+    """Translate whole molecular fragments into the primary cell.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Deep copy with translated coordinates on the selected conformer.
+
+    Notes
+    -----
+    Each fragment is translated by whole cell lengths based on its geometric
+    center.
+    """
     mol_c = utils.deepcopy_mol(mol)
     mol_c = utils.set_mol_id(mol_c)
     n_mol = utils.count_mols(mol_c)
@@ -348,6 +810,20 @@ def mol_trans_in_cell(mol, confId=0):
 
 
 def mirror_inversion_mol(mol, confId=0):
+    """Reflect a conformer through the xy plane.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Deep copy with negated z coordinates.
+    """
     mol_c = utils.deepcopy_mol(mol)
     coord = np.array(mol_c.GetConformer(confId).GetPositions())
     coord[:, 2] = coord[:, 2] * -1.0
@@ -358,6 +834,20 @@ def mirror_inversion_mol(mol, confId=0):
 
 
 def molecular_weight(mol, ignore_linker=True):
+    """Sum the masses of the explicit atoms.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    ignore_linker : bool
+        Exclude hydrogen with isotope number 3 or higher. Default is ``True``.
+
+    Returns
+    -------
+    float
+        Numerical molecular weight in g/mol.
+    """
     mol_weight = 0.0
     for atom in mol.GetAtoms():
         if ignore_linker and atom.GetSymbol() == "H" and atom.GetIsotope() >= 3:
@@ -369,6 +859,18 @@ def molecular_weight(mol, ignore_linker=True):
 
 
 def get_num_radicals(mol):
+    """Sum the explicit atoms' radical-electron counts.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Returns
+    -------
+    int
+        Number of radical electrons.
+    """
     nr = 0
     for atom in mol.GetAtoms():
         nr += atom.GetNumRadicalElectrons()
@@ -380,30 +882,82 @@ def assign_charges(mol, charge='gasteiger', confId=0, opt=True, work_dir=None, t
     geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
     charge_method='HF', charge_basis='6-31G(d)', charge_basis_gen={'Br':'6-31G(d)', 'I': 'lanl2dz'},
     total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    calc.assign_charges
+    """Assign partial charges to the molecule in place.
 
-    Assignment atomic charge for RDKit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate. The quantum models require an existing
+        conformer and a configured QM backend.
+    charge : {'gasteiger', 'zero', 'RESP', 'ESP', 'Mulliken', 'Lowdin'}
+        Case-sensitive charge model selector. Default is ``'gasteiger'``.
+    confId : int
+        Existing RDKit conformer ID used by quantum methods. Default is ``0``.
+    opt : bool
+        Optimize geometry before the quantum charge calculation. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'charge'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    charge_method : str
+        Using method in the charge calculation.
+        Default is ``'HF'``.
+    charge_basis : str
+        Using basis set in the charge calculation.
+        Default is ``'6-31G(d)'``.
+    charge_basis_gen : dict
+        Using basis set in the charge calculation for each element. Default is
+        ``{'Br': '6-31G(d)', 'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Options forwarded to QMw for quantum models, including memory, thread,
+        and SCF settings. Explicit total_charge and total_multiplicity supply
+        charge and multiplicity overrides.
 
-    Args:
-        mol: RDKit Mol object
+    Returns
+    -------
+    bool
+        True on success, or False if the quantum calculation reports an error.
 
-    Optional args:
-        charge: Select charge type of gasteiger, RESP, ESP, Mulliken, Lowdin, or zero (str, deffault:gasteiger)
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        charge_method: Using method in the charge calculation (str, default:HF)
-        charge_basis: Using basis set in the charge calculation (str, default:6-31G(d))
-        charge_basis_gen: Using basis set in the charge calculation for each element
+    Raises
+    ------
+    core.utils.RadonPyError
+        If the selected charge model is unsupported or the quantum wrapper cannot be imported.
 
-    Returns:
-        boolean
+    Notes
+    -----
+    Writes ``AtomicCharge`` in elementary charge units. The Gasteiger model
+    uses RDKit. The quantum branches run the selected solver, which can write
+    log and scratch files, and store model-specific atom properties. If
+    ``opt`` is true, optimized coordinates are written to the input conformer
+    before the charge calculation. They can remain changed if that later
+    calculation fails.
     """
 
     if charge == 'zero':
@@ -479,6 +1033,20 @@ def assign_charges(mol, charge='gasteiger', confId=0, opt=True, work_dir=None, t
 
 
 def charge_neutralize(mol, tol=1e-5):
+    """Remove mean charge drift from the stored atomic charges.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    tol : float
+        Convergence tolerance for the charge correction. Default is ``1e-05``.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Resulting molecular structure.
+    """
     charge = 0.0
     for p in mol.GetAtoms():
         charge += p.GetDoubleProp('AtomicCharge')
@@ -492,20 +1060,23 @@ def charge_neutralize(mol, tol=1e-5):
 
 
 def charge_neutralize2(mol, tol=1e-12, retry=100):
-    """
-    calc.charge_neutralize
+    """Iteratively reduce the total stored atomic charge within a tolerance.
 
     Charge neutralization
 
-    Args:
-        mol: RDKit Mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    tol : float
+        Convergence tolerance for the charge correction. Default is ``1e-12``.
+    retry : int
+        Maximum number of retries. Default is ``100``.
 
-    Optional args:
-        tol:
-        retry:
-
-    Returns:
-        RDKit Mol object
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Resulting molecular structure.
     """
 
     charge = Decimal('%.16e' % 0.0)
@@ -547,21 +1118,28 @@ def charge_neutralize2(mol, tol=1e-12, retry=100):
 
 
 def set_velocity(mol, temp, d_type='maxwell'):
-    """
-    calc.set_velocity
+    """Draw atomic velocities and remove center-of-mass drift.
 
-    Randomly generate verosity vector of atoms
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    temp : float
+        Temperature in kelvin.
+    d_type : {'maxwell', 'gaussian'}
+        Distribution passed to the corresponding velocity sampler. Default is
+        ``'maxwell'``.
 
-    Args:
-        mol: RDKit Mol object
-        temp: temperature (float, K)
+    Returns
+    -------
+    rdkit.Chem.Mol
+        The input molecule with velocity properties updated.
 
-    Optional args:
-        d_type: Distribution type (gaussian or maxwell) (str)
-
-    Returns:
-        RDKit Mol object
-
+    Notes
+    -----
+    Writes double atom properties ``vx``, ``vy``, and ``vz`` in Å/fs in place.
+    The mass-weighted mean is subtracted using the atom masses. An unrecognized
+    distribution leaves the initial velocities zero.
     """
 
     vel = np.zeros((mol.GetNumAtoms(), 3))
@@ -590,16 +1168,27 @@ def set_velocity(mol, temp, d_type='maxwell'):
 
 
 def gaussian_velocity(temp, mass):
-    """
-    Generate an isotropic velocity vector with
-    Gaussian-distributed speed magnitude.
+    """Draw an isotropic velocity with a folded-normal speed.
 
-    Args:
-        temp: Temperature (K)
-        mass: Atomic mass (amu)
+    Parameters
+    ----------
+    temp : float
+        Temperature (K).
+    mass : float
+        Atomic mass (amu).
 
-    Returns:
-        ndarray: Velocity vector (angstrom/fs)
+    Returns
+    -------
+    numpy.ndarray
+        Three velocity components in Å/fs. Zero mass returns three zeros.
+
+    Notes
+    -----
+    The speed is the absolute value of a normal draw centered at the RMS
+    thermal speed, with standard deviation one tenth that speed. The azimuth
+    and cosine of the polar angle are drawn uniformly. Uses NumPy's global
+    random state. Use ``set_velocity`` for molecular center-of-mass drift
+    removal.
     """
     if mass == 0.0:
         return np.zeros(3)
@@ -622,16 +1211,26 @@ def gaussian_velocity(temp, mass):
 
 
 def maxwell_velocity(temp, mass):
-    """
-    Generate a 3D velocity vector following the
-    Maxwell-Boltzmann distribution.
+    """Draw a velocity vector from the Maxwell–Boltzmann distribution.
 
-    Args:
-        temp: Temperature (K)
-        mass: Atomic mass (amu)
+    Parameters
+    ----------
+    temp : float
+        Temperature (K).
+    mass : float
+        Atomic mass (amu).
 
-    Returns:
-        ndarray: Velocity vector (angstrom/fs)
+    Returns
+    -------
+    numpy.ndarray
+        Three velocity components in Å/fs. Zero mass returns three zeros.
+
+    Notes
+    -----
+    Each Cartesian component is an independent zero-mean normal draw with
+    variance proportional to temperature divided by mass. Uses NumPy's global
+    random state. Use ``set_velocity`` for molecular center-of-mass drift
+    removal.
     """
     if mass == 0.0:
         return np.zeros(3)
@@ -647,6 +1246,18 @@ def maxwell_velocity(temp, mass):
 
 
 def mol_mass(mol):
+    """Sum atomic masses including explicit linker atoms.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Returns
+    -------
+    float
+        Molecular mass in unified atomic mass units.
+    """
     mass = 0
     for atom in mol.GetAtoms():
         mass += atom.GetMass()
@@ -654,6 +1265,18 @@ def mol_mass(mol):
 
 
 def mol_density(mol):
+    """Calculate mass density from the modeled atoms and stored cell volume.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Returns
+    -------
+    float
+        Density in g/cm³, or NaN when the molecule has no cell.
+    """
     if not hasattr(mol, 'cell'):
         return np.nan
     
@@ -666,8 +1289,7 @@ def mol_density(mol):
 
 # Experimental
 def vdw_volume(mol, confId=0, method='grid', radii='rdkit', gridSpacing=0.2):
-    """
-    calc.vdw_volume
+    """Estimate van der Waals volume by grid or empirical contributions.
 
     method = 'grid'
         Computation of van der Waals volume by grid-based method implemented in RDKit
@@ -683,14 +1305,24 @@ def vdw_volume(mol, confId=0, method='grid', radii='rdkit', gridSpacing=0.2):
         R_j: van der Waals radii of neighbor atom j
         d_ij: Distance between atom i and neighbor atom j
 
-    Args:
-        mol: RDKit mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    method : {'grid', 'bondi'}
+        Volume calculation selector. Default is ``'grid'``.
+    radii : str
+        Van der Waals radii selector used by the grid calculation. Default is
+        ``'rdkit'``.
+    gridSpacing : float
+        Grid spacing in angstroms. Default is ``0.2``.
 
-    Optional args:
-        confId: Target conformer ID
-
-    Return:
-        vdw volume (angstrome**3, float)
+    Returns
+    -------
+    float
+        Estimated molecular volume in Å³.
     """
     if method == 'grid':
         V_vdw = AllChem.ComputeMolVolume(mol, confId=confId, gridSpacing=gridSpacing)
@@ -773,22 +1405,27 @@ def vdw_volume(mol, confId=0, method='grid', radii='rdkit', gridSpacing=0.2):
 
 # Experimental
 def fractional_free_volume(mol, confId=0, gridSpacing=0.2, method='grid'):
-    """
-    calc.fractional_free_volume
-    
+    """Estimate fractional free volume from the cell and van der Waals volume.
+
     Computation of fractional free volume
     ffv = (V_cell - 1.3*V_vdw) / V_cell
 
-    Args:
-        mol: RDKit mol object
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    gridSpacing : float
+        Grid spacing of molecular volume computation. Default is ``0.2``.
+    method : str
+        Bondi or grid. Default is ``'grid'``.
 
-    Optional args:
-        confId: Target conformer ID
-        gridSpacing: Grid spacing of molecular volume computation
-        method: bondi or grid
-
-    Return:
-        Fractional free volume (float)
+    Returns
+    -------
+    float
+        Dimensionless fractional free volume. Returns NaN if no cell is
+        assigned.
     """
 
     if not hasattr(mol, 'cell'):
@@ -814,35 +1451,95 @@ def conformation_search(mol, ff=None, nconf=1000, dft_nconf=0, etkdg_ver=2, rmst
         geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO', log_name='mol', solver='lammps', solver_path=None, work_dir=None, tmp_dir=None,
         etkdg_omp=-1, psi4_omp=-1, psi4_mp=0, omp=1, mpi=-1, gpu=0, mm_mp=0, memory=1000,
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    calc.conformation_search
+    """Embed, optimize, cluster, and rank conformers.
 
     Conformation search
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        ff: Force field instance. If None, MMFF94 optimization is carried out by RDKit
-        nconf: Number of generating conformations (int)
-        dft_nconf: Number of conformations for DFT optimization (int, default:0)
-        solver: lammps (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        etkdg_omp: Number of threads of OpenMP in ETKDG of RDkit (int)
-        omp: Number of threads of OpenMP in LAMMPS (int)
-        mpi: Number of MPI process in LAMMPS (int)
-        gpu: Number of GPU in LAMMPS (int)
-        mm_mp: Number of parallel execution of LAMMPS or RDKit in MM optimization (int)
-        psi4_omp: Number of threads of OpenMP in Psi4 (int)
-        psi4_mp: Number of parallel execution of Psi4 in DFT optimization (int)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    ff : object
+        Force field instance. If None, MMFF94 optimization is carried out by
+        RDKit. Default is ``None``.
+    nconf : int
+        Number of generating conformations. Default is ``1000``.
+    dft_nconf : int
+        Number of conformations for DFT optimization.
+        Default is ``0``.
+    etkdg_ver : int
+        RDKit ETKDG embedding version selector. Default is ``2``.
+    rmsthresh : float
+        RMSD threshold in angstroms for RMSD-based conformer clustering.
+        Default is ``0.5``.
+    tfdthresh : float
+        Torsion-fingerprint dissimilarity threshold for TFD clustering. Default
+        is ``0.02``.
+    clustering : str
+        Conformer clustering criterion, such as TFD or RMSD. Default is
+        ``'TFD'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    log_name : str
+        Base name used for solver log output. Default is ``'mol'``.
+    solver : str
+        Lammps. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    etkdg_omp : int
+        Number of threads of OpenMP in ETKDG of RDkit. Default is ``-1``.
+    psi4_omp : int
+        Number of threads of OpenMP in Psi4. Default is ``-1``.
+    psi4_mp : int
+        Number of parallel execution of Psi4 in DFT optimization. Default is
+        ``0``.
+    omp : int
+        Number of threads of OpenMP in LAMMPS. Default is ``1``.
+    mpi : int
+        Number of MPI process in LAMMPS. Default is ``-1``.
+    gpu : int
+        Number of GPU in LAMMPS. Default is ``0``.
+    mm_mp : int
+        Number of parallel execution of LAMMPS or RDKit in MM optimization.
+        Default is ``0``.
+    memory : int
+        Memory limit in megabytes for the solver run. Default is ``1000``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``QMw``.
 
-    Returns:
-        RDKit Mol object
-        DFT and MM energy (ndarray, kcal/mol)
+    Returns
+    -------
+    mol : rdkit.Chem.Mol
+        Molecule containing the retained conformers.
+    energies : numpy.ndarray
+        Energy data from the selected optimization levels, ordered with the
+        returned conformers.
     """
 
     mol_c = utils.deepcopy_mol(mol)
@@ -1143,6 +1840,19 @@ def conformation_search(mol, ff=None, nconf=1000, dft_nconf=0, etkdg_ver=2, rmst
 
 
 def _conf_search_lammps_worker(args):
+    """Process a conformer search LAMMPS task in a worker process.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``mol``, ``confId``, ``solver``,
+        ``solver_path``, ``work_dir``, ``omp``, ``mpi``, ``gpu``, ``c``.
+
+    Returns
+    -------
+    tuple
+        In order: ``energy``, ``coord``.
+    """
     mol, confId, solver, solver_path, work_dir, omp, mpi, gpu, c = args
     utils.restore_const(c)
 
@@ -1158,6 +1868,18 @@ def _conf_search_lammps_worker(args):
 
 
 def _conf_search_rdkit_worker(args):
+    """Process a conformer search rdkit task in a worker process.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``mol``, ``prop``, ``confId``, ``c``.
+
+    Returns
+    -------
+    tuple
+        In order: ``energy``, ``coord``.
+    """
     mol, prop, confId, c = args
     utils.restore_const(c)
 
@@ -1175,6 +1897,21 @@ def _conf_search_rdkit_worker(args):
 
 
 def _conf_search_psi4_worker(args):
+    """Process a conformer search psi4 task in a worker process.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``mol``, ``confId``, ``work_dir``, ``tmp_dir``,
+        ``psi4_omp``, ``qm_solver``, ``opt_method``, ``opt_basis``,
+        ``opt_basis_gen``, ``log_name``, ``geom_iter``, ``geom_conv``,
+        ``geom_algorithm``, ``memory``, ``kwargs``, ``c``.
+
+    Returns
+    -------
+    tuple
+        In order: ``energy``, ``coord``, ``error_flag``.
+    """
     mol, confId, work_dir, tmp_dir, psi4_omp, qm_solver, opt_method, opt_basis, opt_basis_gen, log_name, geom_iter, geom_conv, geom_algorithm, memory, kwargs, c = args
     utils.restore_const(c)
 
@@ -1198,19 +1935,47 @@ def _conf_search_psi4_worker(args):
 
 
 def refractive_index(polarizability, density, mol_weight, ratio=None):
-    """
-    calc.refractive_index
+    """Estimate refractive index with the Lorentz–Lorenz relation.
 
-    Calculation of refractive index by Lorentz–Lorenz equation
+    Parameters
+    ----------
+    polarizability : float, int, list or numpy.ndarray
+        Polarizability in Å³ for one component, or a one-dimensional series
+        with one value per component.
+    density : float
+        Mass density in g/cm³.
+    mol_weight : float, int, list or numpy.ndarray
+        Molar mass in g/mol for one component, or a one-dimensional series
+        in the same order as ``polarizability``.
+    ratio : list, numpy.ndarray or None
+        One composition weight per component, in the same order as
+        ``polarizability`` and ``mol_weight``. Default is ``None``, which
+        broadcasts a unit weight to every component.
 
-    Args:
-        polarizability: list of polarizability of repeating units (float, angstrom^3)
-        density: (float, g/cm^3)
-        mol_weight: list of molecular weight of repeating units (float, g mol^-1)
-        ratio: ratio of repeating units in a copolymer
+    Returns
+    -------
+    float
+        Dimensionless refractive index.
 
-    Return:
-        Refractive index (float)
+    Notes
+    -----
+    The Lorentz–Lorenz model uses a scalar polarizability for an isotropic
+    material. Supply consistent component values, a corresponding bulk
+    density, and weights with a nonzero weighted molar mass. Lists of weights
+    are divided by their sum. NumPy weight arrays are used directly. A common
+    nonzero weight factor cancels in the ratio of weighted polarizability to
+    weighted molar mass where these operations are defined.
+
+    The calculation does not explicitly validate matching lengths, negative
+    weights, or a zero sum of weights. A zero denominator or a square-root
+    argument outside the real domain can produce NaN or infinity.
+
+    Examples
+    --------
+    >>> round(float(refractive_index(10, 1.0, 100)), 4)
+    1.4185
+    >>> round(float(refractive_index([10, 12], 1.0, [100, 120], [1, 3])), 4)
+    1.4185
     """
 
     if type(polarizability) is float or type(polarizability) is int:
@@ -1236,24 +2001,51 @@ def refractive_index(polarizability, density, mol_weight, ratio=None):
 
 
 def thermal_diffusivity(tc, density, Cp):
-    """
-    calc.thermal_diffusivity
+    """Calculate thermal diffusivity from conductivity, density, and heat
+    capacity.
 
-    Calculation of thermal diffusivity
+    Parameters
+    ----------
+    tc : float
+        Thermal conductivity in W/(m K).
+    density : float
+        Mass density in g/cm³.
+    Cp : float
+        Isobaric heat capacity in J/(kg K).
 
-    Args:
-        tc: thermal conductivity (float, W/(m K))
-        density: (float, g/cm^3)
-        Cp: isobaric heat capacity (float, J/(kg K))
-
-    Return:
-        Thermal diffusivity (float, m^2/s)
+    Returns
+    -------
+    float
+        Thermal diffusivity in m²/s.
     """
     td = tc / (density * 1e3 * Cp)
     return td
 
 
 def set_charge_matrix(mol, ff):
+    """Build and store the matrix of scaled pair charge products.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with a double ``AtomicCharge`` property on each atom, in
+        elementary charge units. If ``mol.atoms12`` already exists,
+        ``atoms12``, ``atoms13``, and ``atoms14`` must all be available.
+    ff : object
+        Force-field object with ``param.c_c12``, ``param.c_c13``, and
+        ``param.c_c14`` scaling factors for the three special-bond lists.
+
+    Returns
+    -------
+    numpy.ndarray
+        Matrix of squared charge units with shape (n_atoms, n_atoms) in
+        RDKit atom order.
+
+    Notes
+    -----
+    Creates the special-bond lists with ``set_special_bonds`` when
+    ``mol.atoms12`` is absent. Stores or overwrites ``mol.charge_matrix``.
+    """
     if not hasattr(mol, 'atoms12'): set_special_bonds(mol)
     charge_matrix = np.zeros( (len(mol.GetAtoms()), len(mol.GetAtoms())) )
 
@@ -1274,6 +2066,32 @@ def set_charge_matrix(mol, ff):
 
 
 def set_lj_matrix(mol, ff):
+    """Mix and store the Lennard-Jones pair coefficients.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with double ``ff_sigma`` and ``ff_epsilon`` atom properties.
+        If ``mol.atoms12`` already exists, ``atoms12``, ``atoms13``, and
+        ``atoms14`` must all be available.
+    ff : object
+        Force-field object with ``param.lj_c12``, ``param.lj_c13``, and
+        ``param.lj_c14`` scaling factors for the three special-bond lists.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Epsilon and sigma, in that order, each with shape (n_atoms, n_atoms)
+        in RDKit atom order and in the units of the corresponding atom
+        property.
+
+    Notes
+    -----
+    Sigma uses an arithmetic mean and epsilon uses a geometric mean.
+    Special-bond scaling is applied to epsilon. Creates the special-bond
+    lists with ``set_special_bonds`` when ``mol.atoms12`` is absent. Stores
+    or overwrites ``mol.lj_epsilon_matrix`` and ``mol.lj_sigma_matrix``.
+    """
     if not hasattr(mol, 'atoms12'): set_special_bonds(mol)
     lj_epsilon_matrix = np.zeros( (len(mol.GetAtoms()), len(mol.GetAtoms())) )
     lj_sigma_matrix = np.zeros( (len(mol.GetAtoms()), len(mol.GetAtoms())) )
@@ -1297,6 +2115,33 @@ def set_lj_matrix(mol, ff):
 
 
 def set_charge_lj_matrix(mol, ff):
+    """Build and store charge-product and Lennard-Jones pair matrices.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with double ``AtomicCharge``, ``ff_sigma``, and ``ff_epsilon``
+        atom properties. If ``mol.atoms12`` already exists, ``atoms12``,
+        ``atoms13``, and ``atoms14`` must all be available.
+    ff : object
+        Force-field object with ``param.c_c12``, ``param.c_c13``,
+        ``param.c_c14``, ``param.lj_c12``, ``param.lj_c13``, and
+        ``param.lj_c14`` scaling factors.
+
+    Returns
+    -------
+    tuple of numpy.ndarray
+        Charge products, epsilon, and sigma in that order. Each matrix has
+        shape (n_atoms, n_atoms) in RDKit atom order.
+
+    Notes
+    -----
+    Mixes sigma arithmetically and epsilon geometrically. Special-bond
+    scaling is applied to charge products and epsilon. Creates the
+    special-bond lists with ``set_special_bonds`` when ``mol.atoms12`` is
+    absent. Stores or overwrites ``mol.charge_matrix``,
+    ``mol.lj_epsilon_matrix``, and ``mol.lj_sigma_matrix``.
+    """
     if not hasattr(mol, 'atoms12'): set_special_bonds(mol)
     charge_matrix = np.zeros( (len(mol.GetAtoms()), len(mol.GetAtoms())) )
     lj_epsilon_matrix = np.zeros( (len(mol.GetAtoms()), len(mol.GetAtoms())) )
@@ -1326,56 +2171,96 @@ def set_charge_lj_matrix(mol, ff):
 
 
 def set_special_bonds(mol):
+    """Populate the molecule's special-bond neighbor lists.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule with RDKit bond connectivity. The routine creates or
+        overwrites ``atoms12``, ``atoms13``, and ``atoms14`` in place.
+
+    Returns
+    -------
+    bool
+        True after populating the lists.
+
+    Notes
+    -----
+    The lists are indexed in RDKit atom order and contain
+    unique zero-based atom indices at shortest bond
+    distances of one, two, and three, respectively.
+    The originating atom is excluded.
+    """
     setattr(mol, 'atoms12', [])
     setattr(mol, 'atoms13', [])
     setattr(mol, 'atoms14', [])
-        
+
     for p in mol.GetAtoms():
         atoms12 = []
         atoms13 = []
         atoms14 = []
-            
+
         for pb in p.GetNeighbors():
             atoms12.append(pb.GetIdx())
-            
+
         for pb in p.GetNeighbors():
             for pbb in pb.GetNeighbors():
-                if pbb.GetIdx() == p.GetIdx(): continue
-                if pbb.GetIdx() in atoms12: continue
-                atoms13.append(pbb.GetIdx())
-                    
+                idx = pbb.GetIdx()
+
+                if idx == p.GetIdx():
+                    continue
+                if idx in atoms12 or idx in atoms13:
+                    continue
+
+                atoms13.append(idx)
+
         for pb in p.GetNeighbors():
             for pbb in pb.GetNeighbors():
                 for pbbb in pbb.GetNeighbors():
-                    if pbbb.GetIdx() == pb.GetIdx() and pbbb.GetIdx() == p.GetIdx(): continue
-                    if pbbb.GetIdx() in atoms12 or pbbb.GetIdx() in atoms13: continue
-                    atoms14.append(pbb.GetIdx())
-                        
+                    idx = pbbb.GetIdx()
+
+                    if idx == p.GetIdx():
+                        continue
+                    if idx in atoms12 or idx in atoms13:
+                        continue
+                    if idx in atoms14:
+                        continue
+
+                    atoms14.append(idx)
+
         mol.atoms12.append(atoms12)
         mol.atoms13.append(atoms13)
         mol.atoms14.append(atoms14)
-            
+
     return True
 
 
 def energy_mm(mol, diele=1.0, coord=None, confId=0, **kwargs):
-    """
-    calc.energy_mm
+    """Evaluate molecular mechanics energy components at supplied coordinates.
 
     Calculate energy by molecular mechanics
 
-    Args:
-        mol: RDKit Mol object (requiring force field assignment and 3D position)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        RDKit Mol object (requiring force field assignment and 3D position).
+    diele : float
+        Dielectric constants. Default is ``1.0``.
+    coord : array_like or None
+        Atomic coordinates (ndarray (size(n, 3)), angstrom). Default is
+        ``None``.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    **kwargs : dict
+        Read here: ``bond`` (default ``True``), ``angle`` (default ``True``),
+        ``dihedral`` (default ``True``), ``improper`` (default ``True``),
+        ``coulomb`` (default ``True``), ``lj`` (default ``True``).
 
-    Optional args:
-        diele: Dielectric constants (float)
-        coord: Atomic coordinates (ndarray (size(n, 3)), angstrom)
-        confId: Target conformer ID
-        bond, angle, dihedral, improper, coulomb, lj:
-            Switcing turn on/off for each energy term (boolean)
-
-    Returns:
-        energies (float, kcal/mol)
+    Returns
+    -------
+    tuple
+        Total, bond, angle, dihedral, improper, Coulomb, and Lennard-Jones
+        energies, in that order.
     """
 
     calc_bond = kwargs.get('bond', True)

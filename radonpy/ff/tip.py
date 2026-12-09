@@ -6,6 +6,7 @@
 # ff.tip module
 # ******************************************************************************
 
+"""Construct explicit-site TIP3P, TIP4P, and TIP5P water models."""
 import numpy as np
 import os
 import json
@@ -19,6 +20,22 @@ from rdkit import Geometry as Geom
 __version__ = '1.0b1'
 
 def make_atom(symbol, charge, name):
+    """Construct an RDKit atom for an explicit water-model site.
+
+    Parameters
+    ----------
+    symbol : str
+        Element symbol for the atom.
+    charge : float
+        Site charge in elementary charge units.
+    name : str
+        Site name written to atom metadata.
+
+    Returns
+    -------
+    rdkit.Chem.Atom
+        Atom with charge and name properties assigned.
+    """
     atom = Chem.Atom(symbol)
     atom.SetDoubleProp('AtomicCharge', charge)
     info = Chem.AtomPDBResidueInfo()
@@ -29,21 +46,24 @@ def make_atom(symbol, charge, name):
     return atom
 
 class TIP3P():
-    """
+    """Assign parameters for the 3-site TIP3P water model.
+
     tip.TIP3P() class
 
     Forcefield object with typing rules for TIP3P water model.
 
-    Attributes:
-        ff_name: tip3p
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        #dihedral_style: fourier
-        #improper_style: cvff
+    Attributes
+    ----------
+    ff_name: tip3p
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    #dihedral_style: fourier
+    #improper_style: cvff
     """
 
     def __init__(self):
+        """Initialize TIP3P. See the class docstring for parameters."""
         self.name = 'tip3p'
         self.pair_style = 'lj'
         self.bond_style = 'harmonic'
@@ -53,6 +73,13 @@ class TIP3P():
 
     @staticmethod
     def mol():
+        """Build the 3-site TIP3P water molecule.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Water molecule with the 3 model sites.
+        """
         rwmol = Chem.RWMol()
 
         rwmol.AddAtom(make_atom('O', -0.834, 'OW'))
@@ -71,19 +98,19 @@ class TIP3P():
         return rwmol.GetMol()
         
     def ff_assign(self, mol):
-        """
-        TIP3P.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         TIP3P force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Optional args:
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if mol.GetNumAtoms() != 3:
@@ -102,16 +129,19 @@ class TIP3P():
 
 
     def assign_ptypes(self, mol):
-        """
-        TIP3P.assign_ptypes
+        """Assign nonbonded atom types.
 
         TIP3P specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -123,6 +153,22 @@ class TIP3P():
         return result_flag
 
     def set_ptype(self, p, pt, pair_coeff):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+        pair_coeff : sequence of float
+            Lennard-Jones coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', pair_coeff[0])
         p.SetDoubleProp('ff_sigma', pair_coeff[1])
@@ -131,16 +177,19 @@ class TIP3P():
         
         
     def assign_btypes(self, mol):
-        """
-        TIP3P.assign_btypes
+        """Assign bond types.
 
         TIP3P specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -153,6 +202,22 @@ class TIP3P():
 
     def set_btype(self, b, bt, bond_coeff):
 
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+        bond_coeff : sequence of float
+            Bond coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         b.SetProp('ff_type', bt)
         b.SetDoubleProp('ff_k', bond_coeff[0])
         b.SetDoubleProp('ff_r0', bond_coeff[1])
@@ -160,16 +225,19 @@ class TIP3P():
         return True
         
     def assign_atypes(self, mol):
-        """
-        TIP3P.assign_atypes
+        """Assign angle terms.
 
         TIP3P specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -185,6 +253,28 @@ class TIP3P():
 
     def set_atype(self, mol, a, b, c, at, coeff):
             
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+        coeff : object
+            Parameters for the selected force-field interaction.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         angle = utils.Angle(
             a=a, b=b, c=c,
             ff=ff_class.Angle_harmonic(
@@ -200,16 +290,19 @@ class TIP3P():
         return True
 
     def assign_dtypes(self, mol):
-        """
-        TIP3P.assign_dtypes
+        """Assign torsion terms.
 
         TIP3P specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -218,16 +311,19 @@ class TIP3P():
         return result_flag
 
     def assign_itypes(self, mol):
-        """
-        TIP3P.assign_itypes
+        """Assign improper terms.
 
         TIP3P specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -237,16 +333,32 @@ class TIP3P():
     
     ## Backward compatibility
     class Angle_ff():
-        """
-            TIP3P.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -256,21 +368,24 @@ class TIP3P():
         
         
 class TIP4P():
-    """
+    """Assign parameters for the 4-site TIP4P water model.
+
     tip.TIP4P() class
 
     Forcefield object with typing rules for TIP4P water model.
 
-    Attributes:
-        ff_name: tip4p
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        #dihedral_style: fourier
-        #improper_style: cvff
+    Attributes
+    ----------
+    ff_name: tip4p
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    #dihedral_style: fourier
+    #improper_style: cvff
     """
 
     def __init__(self):
+        """Initialize TIP4P. See the class docstring for parameters."""
         self.name = 'tip4p'
         self.pair_style = 'lj'
         self.bond_style = 'harmonic'
@@ -280,6 +395,13 @@ class TIP4P():
 
     @staticmethod
     def mol():
+        """Build the 4-site TIP4P water molecule.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Water molecule with the 4 model sites.
+        """
         rwmol = Chem.RWMol()
 
         rwmol.AddAtom(make_atom('O',  0.000, 'OW'))
@@ -301,19 +423,19 @@ class TIP4P():
         return rwmol.GetMol()
         
     def ff_assign(self, mol):
-        """
-        TIP4P.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         TIP4P force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Optional args:
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if mol.GetNumAtoms() != 4:
@@ -332,16 +454,19 @@ class TIP4P():
 
 
     def assign_ptypes(self, mol):
-        """
-        TIP4P.assign_ptypes
+        """Assign nonbonded atom types.
 
         TIP4P specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -354,6 +479,22 @@ class TIP4P():
         return result_flag
 
     def set_ptype(self, p, pt, pair_coeff):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+        pair_coeff : sequence of float
+            Lennard-Jones coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', pair_coeff[0])
         p.SetDoubleProp('ff_sigma', pair_coeff[1])
@@ -362,16 +503,19 @@ class TIP4P():
         
         
     def assign_btypes(self, mol):
-        """
-        TIP4P.assign_btypes
+        """Assign bond types.
 
         TIP4P specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -385,6 +529,22 @@ class TIP4P():
 
     def set_btype(self, b, bt, bond_coeff):
 
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+        bond_coeff : sequence of float
+            Bond coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         b.SetProp('ff_type', bt)
         b.SetDoubleProp('ff_k', bond_coeff[0])
         b.SetDoubleProp('ff_r0', bond_coeff[1])
@@ -392,16 +552,19 @@ class TIP4P():
         return True
         
     def assign_atypes(self, mol):
-        """
-        TIP4P.assign_atypes
+        """Assign angle terms.
 
         TIP4P specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -417,6 +580,28 @@ class TIP4P():
 
     def set_atype(self, mol, a, b, c, at, coeff):
             
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+        coeff : object
+            Parameters for the selected force-field interaction.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         angle = utils.Angle(
             a=a, b=b, c=c,
             ff=ff_class.Angle_harmonic(
@@ -432,16 +617,19 @@ class TIP4P():
         return True
 
     def assign_dtypes(self, mol):
-        """
-        TIP4P.assign_dtypes
+        """Assign torsion terms.
 
         TIP4P specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -450,16 +638,19 @@ class TIP4P():
         return result_flag
 
     def assign_itypes(self, mol):
-        """
-        TIP4P.assign_itypes
+        """Assign improper terms.
 
         TIP4P specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -469,16 +660,32 @@ class TIP4P():
     
     ## Backward compatibility
     class Angle_ff():
-        """
-            TIP4P.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -487,21 +694,24 @@ class TIP4P():
             return dic
         
 class TIP5P():
-    """
+    """Assign parameters for the 5-site TIP5P water model.
+
     tip.TIP5P() class
 
     Forcefield object with typing rules for TIP5P water model.
 
-    Attributes:
-        ff_name: tip5p
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        #dihedral_style: fourier
-        #improper_style: cvff
+    Attributes
+    ----------
+    ff_name: tip5p
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    #dihedral_style: fourier
+    #improper_style: cvff
     """
 
     def __init__(self):
+        """Initialize TIP5P. See the class docstring for parameters."""
         self.name = 'tip5p'
         self.pair_style = 'lj'
         self.bond_style = 'harmonic'
@@ -511,6 +721,13 @@ class TIP5P():
 
     @staticmethod
     def mol():
+        """Build the 5-site TIP5P water molecule.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Water molecule with the 5 model sites.
+        """
         rwmol = Chem.RWMol()
 
         rwmol.AddAtom(make_atom('O',  0.000, 'OW'))
@@ -535,19 +752,19 @@ class TIP5P():
         return rwmol.GetMol()
         
     def ff_assign(self, mol):
-        """
-        TIP5P.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         TIP5P force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Optional args:
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if mol.GetNumAtoms() != 5:
@@ -566,16 +783,19 @@ class TIP5P():
 
 
     def assign_ptypes(self, mol):
-        """
-        TIP5P.assign_ptypes
+        """Assign nonbonded atom types.
 
         TIP5P specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -589,6 +809,22 @@ class TIP5P():
         return result_flag
 
     def set_ptype(self, p, pt, pair_coeff):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+        pair_coeff : sequence of float
+            Lennard-Jones coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', pair_coeff[0])
         p.SetDoubleProp('ff_sigma', pair_coeff[1])
@@ -597,16 +833,19 @@ class TIP5P():
         
         
     def assign_btypes(self, mol):
-        """
-        TIP5P.assign_btypes
+        """Assign bond types.
 
         TIP5P specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -621,6 +860,22 @@ class TIP5P():
 
     def set_btype(self, b, bt, bond_coeff):
 
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+        bond_coeff : sequence of float
+            Bond coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         b.SetProp('ff_type', bt)
         b.SetDoubleProp('ff_k', bond_coeff[0])
         b.SetDoubleProp('ff_r0', bond_coeff[1])
@@ -628,16 +883,19 @@ class TIP5P():
         return True
         
     def assign_atypes(self, mol):
-        """
-        TIP5P.assign_atypes
+        """Assign angle terms.
 
         TIP5P specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -650,6 +908,28 @@ class TIP5P():
 
     def set_atype(self, mol, a, b, c, at, coeff):
             
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+        coeff : object
+            Parameters for the selected force-field interaction.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         angle = utils.Angle(
             a=a, b=b, c=c,
             ff=ff_class.Angle_harmonic(
@@ -665,16 +945,19 @@ class TIP5P():
         return True
 
     def assign_dtypes(self, mol):
-        """
-        TIP5P.assign_dtypes
+        """Assign torsion terms.
 
         TIP5P specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -683,16 +966,19 @@ class TIP5P():
         return result_flag
 
     def assign_itypes(self, mol):
-        """
-        TIP5P.assign_itypes
+        """Assign improper terms.
 
         TIP5P specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -702,16 +988,32 @@ class TIP5P():
     
     ## Backward compatibility
     class Angle_ff():
-        """
-            TIP5P.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),

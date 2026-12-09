@@ -6,6 +6,7 @@
 # ff.leap module
 # ******************************************************************************
 
+"""Run AmberTools LEaP and translate AMBER topology data to LAMMPS coefficients."""
 import numpy as np
 import os
 import json
@@ -19,27 +20,30 @@ import sys
 __version__ = '1.0b1'
 
 class LEaP_FF_LAMMPS():
-    """
+    """Configure LEaP execution and conversion of Amber topology data.
+
     leap.LEaP_FF_LAMMPS() class
 
     LAMMPS Forcefield data class assigned with LEaP.
 
-    Attributes:
-        atom_type_names
-        pair_coeffs
-        bond_coeffs
-        angle_coeffs
-        dihedral_coeffs
-        atoms
-        bonds
-        angles
-        dihedrals
-        charges
-        cmap_params
-        cmaps
+    Attributes
+    ----------
+    atom_type_names
+    pair_coeffs
+    bond_coeffs
+    angle_coeffs
+    dihedral_coeffs
+    atoms
+    bonds
+    angles
+    dihedrals
+    charges
+    cmap_params
+    cmaps
     """
 
     def __init__(self):
+        """Initialize LEaP_FF_LAMMPS. See the class docstring for parameters."""
         self.atom_type_names = []
         self.pair_coeffs = []
         self.bond_coeffs = []
@@ -56,6 +60,17 @@ class LEaP_FF_LAMMPS():
 
     def assign(self, mol, work_dir, leaprc):
         
+        """Run LEaP and extract topology and coefficient tables.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        work_dir : str or None
+            Directory for working files.
+        leaprc : str
+            LEaP input fragment used to select and load the force field.
+        """
         cwd = os.getcwd()
         if work_dir is not None:
             os.chdir(work_dir)

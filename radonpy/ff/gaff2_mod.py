@@ -6,6 +6,7 @@
 # ff.gaff2_mod module
 # ******************************************************************************
 
+"""Extend GAFF2 with RadonPy's modified parameter data and typing rules."""
 import os
 from ..core import utils
 from .gaff2 import GAFF2
@@ -14,7 +15,8 @@ __version__ = '1.0b2'
 
 
 class GAFF2_mod(GAFF2):
-    """
+    """Assign RadonPy's modified GAFF2 parameters.
+
     gaff2_mod.GAFF2_mod() class (base class: gaff2.GAFF2)
 
     Forcefield object with typing rules for modified Gaff2 model.
@@ -23,16 +25,24 @@ class GAFF2_mod(GAFF2):
     Added atomic type are follows:
         c3f: SP3 carbon bonded to F atom, J. Mol. Model. (2019) 25, 39
 
-    Attributes:
-        ff_name: gaff2_mod
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: fourier
-        improper_style: cvff
-        ff_class: 1
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+
+    Attributes
+    ----------
+    ff_name: gaff2_mod
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: fourier
+    improper_style: cvff
+    ff_class: 1
     """
     def __init__(self, db_file=None):
+        """Initialize GAFF2_mod. See the class docstring for parameters."""
         if db_file is None:
             db_file = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ff_dat', 'gaff2_mod.json')
         super().__init__(db_file)
@@ -45,16 +55,19 @@ class GAFF2_mod(GAFF2):
 
 
     def assign_ptypes_atom(self, p):
-        """
-        GAFF2_mod.assign_ptypes_atom
+        """Assign nonbonded atom types atom.
 
         Modified GAFF2 specific particle typing rules for atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
 

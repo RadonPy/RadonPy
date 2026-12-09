@@ -6,3 +6,4 @@
 # RadonPy dev.__init__
 # ******************************************************************************
 
+"""Collect experimental simulation presets under development."""

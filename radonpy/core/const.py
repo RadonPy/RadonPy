@@ -5,6 +5,13 @@
 # ******************************************************************************
 # core.const module
 # ******************************************************************************
+"""Define physical constants, unit conversions, and simulation defaults.
+
+Notes
+-----
+Read ``LAMMPS_EXEC`` and ``RadonPy_LAMMPS_GPU_Neigh`` at module import. The
+conversion factors cover LAMMPS real units, atomic units, and SI.
+"""
 import os
 
 __version__ = '1.0b1'

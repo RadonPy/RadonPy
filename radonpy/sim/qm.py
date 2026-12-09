@@ -6,6 +6,7 @@
 # sim.qm module
 # ******************************************************************************
 
+"""Run quantum property, charge, optimization, and conformer workflows."""
 import numpy as np
 import os
 import json
@@ -22,31 +23,67 @@ def assign_charges(mol, charge='RESP', confId=0, opt=True, work_dir=None, tmp_di
     opt_method='wb97m-d3bj', opt_basis='6-31G(d,p)', geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
     charge_method='HF', charge_basis='6-31G(d)', charge_basis_gen={'Br':'6-31G(d)', 'I': 'lanl2dz'},
     total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.assign_charges
+    """Assign atomic charges using the selected charge model.
 
-    Assignment atomic charge for RDKit Mol object
-    This is wrapper function of core.calc.assign_charges
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    charge : str
+        Select charge type of gasteiger, RESP, ESP, Mulliken, Lowdin, or zero.
+        Default is ``'RESP'``.
+    confId : int
+        RDKit conformer ID passed to the charge calculation. Default is ``0``.
+    opt : bool
+        Do optimization. Default is ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'charge'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    charge_method : str
+        Using method in the charge calculation.
+        Default is ``'HF'``.
+    charge_basis : str
+        Using basis set in the charge calculation.
+        Default is ``'6-31G(d)'``.
+    charge_basis_gen : dict
+        Using basis set in the charge calculation for each element. Default is
+        ``{'Br': '6-31G(d)', 'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``calc.assign_charges``.
 
-    Args:
-        mol: RDKit Mol object
+    Returns
+    -------
+    bool
+        Charge assignment status returned by core.calc.assign_charges.
 
-    Optional args:
-        charge: Select charge type of gasteiger, RESP, ESP, Mulliken, Lowdin, or zero (str, default:RESP)
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        charge_method: Using method in the charge calculation (str, default:HF)
-        charge_basis: Using basis set in the charge calculation (str, default:6-31G(d))
-        charge_basis_gen: Using basis set in the charge calculation for each element
-
-    Returns:
-        boolean
+    Notes
+    -----
+    For model-specific behavior and solver options, see
+    ``core.calc.assign_charges``.
     """
     flag = calc.assign_charges(mol, charge=charge, confId=confId, opt=opt, work_dir=work_dir, tmp_dir=tmp_dir, log_name=log_name, qm_solver=qm_solver,
             opt_method=opt_method, opt_basis=opt_basis, geom_iter=geom_iter, geom_conv=geom_conv, geom_algorithm=geom_algorithm,
@@ -60,36 +97,95 @@ def conformation_search(mol, ff=None, nconf=1000, dft_nconf=4, etkdg_ver=2, rmst
     opt_method='wb97m-d3bj', opt_basis='6-31G(d,p)', opt_basis_gen={'Br': '6-31G(d,p)', 'I': 'lanl2dz'},
     geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO', log_name='mol', solver='lammps', solver_path=None, work_dir=None, tmp_dir=None,
     etkdg_omp=-1, psi4_omp=-1, psi4_mp=0, omp=1, mpi=-1, gpu=0, mm_mp=0, memory=1000, total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.conformation_search
+    """Run the conformer search and optional QM ranking.
 
     Conformation search
     This is wrapper function of core.calc.conformation_search
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        ff: Force field instance. If None, MMFF94 optimization is carried out by RDKit
-        nconf: Number of generating conformations (int)
-        dft_nconf: Number of conformations for DFT optimization (int, default:4)
-        solver: lammps (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        etkdg_omp: Number of threads of OpenMP in ETKDG of RDkit (int)
-        omp: Number of threads of OpenMP in LAMMPS (int)
-        mpi: Number of MPI process in LAMMPS (int)
-        gpu: Number of GPU in LAMMPS (int)
-        mm_mp: Number of parallel execution of LAMMPS or RDKit in MM optimization (int)
-        psi4_omp: Number of threads of OpenMP in Psi4 (int)
-        psi4_mp: Number of parallel execution of Psi4 in DFT optimization (int)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    ff : object
+        Force field instance. If None, MMFF94 optimization is carried out by
+        RDKit. Default is ``None``.
+    nconf : int
+        Number of generating conformations. Default is ``1000``.
+    dft_nconf : int
+        Number of conformations for DFT optimization.
+        Default is ``4``.
+    etkdg_ver : int
+        RDKit ETKDG embedding version selector. Default is ``2``.
+    rmsthresh : float
+        RMSD threshold in angstroms for RMSD-based conformer clustering.
+        Default is ``0.5``.
+    tfdthresh : float
+        Torsion-fingerprint dissimilarity threshold for TFD clustering. Default
+        is ``0.02``.
+    clustering : str
+        Conformer clustering criterion, such as TFD or RMSD. Default is
+        ``'TFD'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    log_name : str
+        Base name used for solver log output. Default is ``'mol'``.
+    solver : str
+        Lammps. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    etkdg_omp : int
+        Number of threads of OpenMP in ETKDG of RDkit. Default is ``-1``.
+    psi4_omp : int
+        Number of threads of OpenMP in Psi4. Default is ``-1``.
+    psi4_mp : int
+        Number of parallel execution of Psi4 in DFT optimization. Default is
+        ``0``.
+    omp : int
+        Number of threads of OpenMP in LAMMPS. Default is ``1``.
+    mpi : int
+        Number of MPI process in LAMMPS. Default is ``-1``.
+    gpu : int
+        Number of GPU in LAMMPS. Default is ``0``.
+    mm_mp : int
+        Number of parallel execution of LAMMPS or RDKit in MM optimization.
+        Default is ``0``.
+    memory : int
+        Memory limit in megabytes for the solver run. Default is ``1000``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``calc.conformation_search``.
 
-    Returns:
-        RDKit Mol object
-        DFT and MM energy (ndarray, kcal/mol)
+    Returns
+    -------
+    mol : rdkit.Chem.Mol
+        Molecule containing retained conformers.
+    energy : numpy.ndarray
+        Energies returned by the conformer search.
     """
     mol, energy = calc.conformation_search(mol, ff=ff, nconf=nconf, dft_nconf=dft_nconf, etkdg_ver=etkdg_ver, rmsthresh=rmsthresh, qm_solver=qm_solver,
                 tfdthresh=tfdthresh, clustering=clustering, opt_method=opt_method, opt_basis=opt_basis,
@@ -106,33 +202,71 @@ def sp_prop(mol, confId=0, opt=True, work_dir=None, tmp_dir=None, log_name='sp_p
     geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
     sp_method='wb97m-d3bj', sp_basis='6-311G(d,p)', sp_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
     total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.sp_prop
+    """Calculate quantum single-point energy, frontier orbital energies, and
+    dipole moment.
 
-    Calculation of total energy, HOMO, LUMO, dipole moment by QM calculation
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Input molecule with the conformer selected by ``confId``.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize the selected conformer before calculating the property and
+        write the resulting coordinates to the input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'sp_prop'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Per-element basis overrides for optimization. Default is
+        ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    sp_method : str
+        Using method in the single point calculation.
+        Default is ``'wb97m-d3bj'``.
+    sp_basis : str
+        Basis set for the single-point calculation. Default is ``'6-311G(d,p)'``.
+    sp_basis_gen : dict
+        Per-element basis overrides for single-point calculations. Default is
+        ``{'Br': '6-311G(d,p)', 'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``QMw``.
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        sp_method: Using method in the single point calculation (str, default:wb97m-d3bj)
-        sp_basis: Using basis set in the single point calculation (str, default:6-311G(2d,p))
-        opt_basis_gen: Using basis set in the single point calculation for each element
+    Returns
+    -------
+    dict
+        ``qm_total_energy`` in kJ/mol, ``qm_homo`` and ``qm_lumo`` in eV, and
+        ``qm_dipole`` and its Cartesian components in debye. Returns an empty
+        dictionary if the optimization reports an error.
 
-    return
-        dict
-            qm_total_energy (float, kJ/mol)
-            qm_homo (float, eV)
-            qm_lumo (float, eV)
-            qm_dipole (x, y, z) (float, Debye)
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     e_prop = {}
     
@@ -174,31 +308,73 @@ def polarizability(mol, confId=0, opt=True, work_dir=None, tmp_dir=None, log_nam
     geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
     polar_method='wb97m-d3bj', polar_basis='6-311+G(2d,p)', polar_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
     total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.polarizability
+    """Calculate a molecular polarizability and its tensor components.
 
-    Calculation of dipole polarizability by QM calculation
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Input molecule with the conformer selected by ``confId``.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize the selected conformer before calculating the property and
+        write the resulting coordinates to the input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'polarizability'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    mp : int or None
+        Number of worker processes. Default is ``0``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    polar_method : str
+        Using method in the polarizability calculation.
+        Default is ``'wb97m-d3bj'``.
+    polar_basis : str
+        Using basis set in the polarizability calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    polar_basis_gen : dict
+        Per-element basis overrides. Default is ``{'Br': '6-311G(d,p)',
+        'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``QMw``.
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        polar_method: Using method in the polarizability calculation (str, default:wb97m-d3bj)
-        polar_basis: Using basis set in the polarizability calculation (str, default:6-311+G(2d,p))
-        polar_basis_gen: Using basis set in the polarizability calculation for each element
+    Returns
+    -------
+    dict
+        ``qm_polarizability`` and tensor component fields with suffixes
+        ``_xx``, ``_yy``, ``_zz``, ``_xy``, ``_xz``, and ``_yz`` in Å³.
+        Returns an empty dictionary if the optimization reports an error.
 
-    return
-        dict
-            Dipole polarizability (float, angstrom^3)
-            Polarizability tensor (xx, yy, zz, xy, xz, yz) (float, angstrom^3)
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     polar_data = {}
 
@@ -248,34 +424,80 @@ def refractive_index(mols, density, ratio=None, confId=0, opt=True, work_dir=Non
         geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
         polar_method='wb97m-d3bj', polar_basis='6-311+G(2d,p)', polar_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.refractive_index
+    """Estimate refractive index from QM polarizabilities for the input
+    composition.
 
-    Calculation of refractive index by QM calculation
+    Parameters
+    ----------
+    mols : rdkit.Chem.Mol or iterable of rdkit.Chem.Mol
+        One molecule or a reusable collection in composition order. Each
+        molecule must have the conformer selected by ``confId``.
+    density : float
+        Bulk mass density in g/cm³.
+    ratio : list, numpy.ndarray or None
+        Composition weights in molecule order, passed to
+        ``core.calc.refractive_index``. Default is ``None`` for equal weights.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize each selected conformer before calculating the property and
+        write the resulting coordinates to its input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is
+        ``'refractive_index'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    mp : int or None
+        Number of worker processes. Default is ``0``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    polar_method : str
+        Using method in the polarizability calculation.
+        Default is ``'wb97m-d3bj'``.
+    polar_basis : str
+        Using basis set in the polarizability calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    polar_basis_gen : dict
+        Per-element basis overrides. Default is ``{'Br': '6-311G(d,p)',
+        'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``polarizability``.
 
-    Args:
-        mols: List of RDKit Mol object
-        density: [g/cm^3]
-    
-    Optional args:
-        ratio: ratio of repeating units in a copolymer
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        polar_method: Using method in the polarizability calculation (str, default:wb97m-d3bj)
-        polar_basis: Using basis set in the polarizability calculation (str, default:6-311+G(2d,p))
-        polar_basis_gen: Using basis set in the polarizability calculation for each element
+    Returns
+    -------
+    dict
+        Dimensionless ``refractive_index`` and per-component scalar and tensor
+        polarizabilities in Å³, with ``_monomer1`` and subsequent suffixes.
 
-    return
-        Refractive index data (dict)
-            refractive_index (float)
-            polarizability of repeating units (float, angstrom^3)
-            polarizability tensor of repeating units (float, angstrom^3)
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     ri_data = {}
 
@@ -303,36 +525,69 @@ def abbe_number_cc2(mol, density, confId=0, opt=True, work_dir=None, tmp_dir=Non
         geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO',
         polar_basis='6-311+G(2d,p)', polar_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.abbe_number_cc2
+    """Estimate the Abbe number from CC2 optical response.
 
-    Calculation of abbe's number by CC2 calculation
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Input molecule with the conformer selected by ``confId``.
+    density : float
+        Bulk mass density in g/cm³.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize the selected conformer before calculating the property and
+        write the resulting coordinates to the input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'abbe_number_cc2'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Method for geometry optimization. Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    polar_basis : str
+        Using basis set in the dynamic polarizability calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    polar_basis_gen : dict
+        Per-element basis overrides. Default is ``{'Br': '6-311G(d,p)',
+        'I': 'lanl2dz'}``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``QMw``.
 
-    Args:
-        mol: RDKit Mol object
-        density: [g/cm^3]
-    
-    Optional args:
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, defaultcam-b3lyp-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        polar_basis: Using basis set in the dynamic polarizability calculation (str, default:6-311+G(2d,p))
-        polar_basis_gen: Using basis set in the polarizability calculation for each element
+    Returns
+    -------
+    dict
+        Dimensionless ``abbe_number_cc2`` and ``refractive_index_cc2_*``
+        values at 656, 589, and 486 nm, plus ``qm_polarizability_cc2_*`` in
+        Å³. Returns an empty dictionary if optimization reports an error.
 
-    return
-        Abbe's number data (dict)
-            abbe_number (float)
-            refractive_index_656 (float)
-            refractive_index_589 (float)
-            refractive_index_486 (float)
-            polarizability_656 (float, angstrom^3)
-            polarizability_589 (float, angstrom^3)
-            polarizability_486 (float, angstrom^3)
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     abbe_data = {}
 
@@ -381,21 +636,29 @@ def abbe_number_cc2(mol, density, confId=0, opt=True, work_dir=None, tmp_dir=Non
 
 
 def polar_sos(res, wavelength=None):
-    """
-    sim.qm.polar_sos
+    """Calculate polarizability via a sum over excited states.
 
-    Calculation of static/dynamic electric dipole polarizability by sum-over-states approach using TD-DFT results
-    J. Phys. Chem. A 2004, 108, 11063-11072
+    Use TD-DFT excitation energies and electric dipole transition moments.
 
-    Args:
-        res: Results of TD-DFT calculation
-    
-    Optional args:
-        wavelength: wavelength [nm]. If None, static dipole polarizability is computed. (float)
+    Parameters
+    ----------
+    res : sequence of dict
+        Excited-state records including transition energies and dipole moments.
+    wavelength : float or None
+        Wavelength in nm for one calculation. Default is ``None`` for
+        static polarizability.
 
-    return
-        Polarizability (float, angstrom^3)
-        Polarizability tensor (ndarray, angstrom^3)
+    Returns
+    -------
+    alpha : float
+        Isotropic dipole polarizability in Å³, calculated as one third of
+        the tensor trace.
+    tensor : numpy.ndarray
+        Cartesian dipole polarizability tensor of shape (3, 3), in Å³.
+
+    References
+    ----------
+    J. Phys. Chem. A 2004, 108, 11063-11072.
     """
     a_conv = 1.648777e-41    # a.u. -> C^2 m^2 J^-1
     pv = (a_conv*const.m2ang**3)/(4*np.pi*const.eps0)    # C^2 m^2 J^-1 -> angstrom^3 (polarizability volume)
@@ -420,37 +683,97 @@ def polarizability_sos(mol, wavelength=None, confId=0, opt=True, work_dir=None, 
         td_method='cam-b3lyp-d3bj', td_basis='6-311+G(2d,p)', td_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
         n_state=1000, p_state=0.003, tda=False, tdscf_maxiter=60, td_output='polarizability_sos_tddft.json',
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.polarizability_sos
+    """Run excited-state calculations and estimate sum-over-states polarizability.
 
-    Calculation of static/dynemic electric dipole polarizability by using TD-DFT calculation
+    Estimates static or dynamic electric dipole polarizability from TD-DFT
+    excitation data.
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        wavelength: wavelength [nm]. If None, static dipole polarizability is computed.
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, default:wb97m-d3bj)
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        td_method: Using method in the TD-DFT calculation (str, default:wb97m-d3bj)
-        td_basis: Using basis set in the TD-DFT calculation (str, default:6-311+G(2d,p))
-        td_basis_gen: Using basis set in the TD-DFT calculation for each element
-        n_state: Number of state in the TD-DFT calculation
-        p_state: Number of states, which is determined by [Num. of all excitation states] * p_state (float, 0.0 < p_state <= 1.0).
-                 p_state is given priority over n_state.
-        tda: Run with Tamm-Dancoff approximation (TDA), uses random-phase approximation (RPA) when false (boolean)
-        tdscf_maxiter: Maximum number of TDSCF solver iterations (int)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Input molecule with the conformer selected by ``confId``.
+    wavelength : float, sequence of float or None
+        Wavelength [nm]. If None, static dipole polarizability is computed.
+        Default is ``None``.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize the selected conformer before calculating the property and
+        write the resulting coordinates to the input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. If None, use work_dir
+        when specified, otherwise use the current working
+        directory. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is
+        ``'polarizability_sos'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    td_method : str
+        Method for the TD-DFT calculation.
+        Default is ``'cam-b3lyp-d3bj'``.
+    td_basis : str
+        Using basis set in the TD-DFT calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    td_basis_gen : dict
+        Using basis set in the TD-DFT calculation for each element. Default is
+        ``{'Br': '6-311G(d,p)', 'I': 'lanl2dz'}``.
+    n_state : int
+        Number of state in the TD-DFT calculation. Default is ``1000``.
+    p_state : float
+        Number of states, which is determined by [Num. of all excitation
+        states] * p_state (float, 0.0 < p_state <= 1.0). p_state is given
+        priority over n_state. Default is ``0.003``.
+    tda : bool
+        Run with Tamm-Dancoff approximation (TDA), uses random-phase
+        approximation (RPA) when false. Default is ``False``.
+    tdscf_maxiter : int
+        Maximum number of iterations for the time-dependent SCF solver.
+        Default is ``60``.
+    td_output : str or None
+        Output filename for the excited-state results. A falsy value
+        suppresses the JSON file. Default is ``'polarizability_sos_tddft.json'``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``QMw``.
 
-    return
-        list of dict
-            Frequency dependent dipole polarizability (float, angstrom^3)
-            Frequency dependent dipole polarizability tensor (xx, yy, zz, xy, xz, yz) (float, angstrom^3)
+    Returns
+    -------
+    dict
+        Scalar and Cartesian tensor component values in Å³. Dynamic results
+        have wavelength suffixes in nm. Returns an empty dictionary if
+        optimization reports an error.
+
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     polar_data = {}
     if wavelength is None:
@@ -462,6 +785,12 @@ def polarizability_sos(mol, wavelength=None, confId=0, opt=True, work_dir=None, 
         kwargs['charge'] = total_charge
     if type(total_multiplicity) is int:
         kwargs['multiplicity'] = total_multiplicity
+
+    if save_dir is None:
+        if work_dir is None:
+            save_dir = os.getcwd()
+        else:
+            save_dir = work_dir
 
     psi4mol = QMw(mol, confId=confId, work_dir=work_dir, tmp_dir=tmp_dir, method=opt_method, basis=opt_basis, basis_gen=opt_basis_gen, qm_solver=qm_solver,
                     name=log_name, **kwargs)
@@ -538,40 +867,98 @@ def refractive_index_sos(mols, density, ratio=None, wavelength=None, confId=0, o
         td_method='cam-b3lyp-d3bj', td_basis='6-311+G(2d,p)', td_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
         n_state=1000, p_state=None, tda=False, tdscf_maxiter=60, td_output='refractive_index_sos_tddft.json',
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.refractive_index_sos
+    """Estimate wavelength-dependent refractive index from sum-over-states
+    polarizability.
 
-    Calculation of refractive index by sum-over-states approach using TD-DFT calculation
+    Uses TD-DFT excitation data for each component.
 
-    Args:
-        mols: List of RDKit Mol object
-        density: [g/cm^3]
-    
-    Optional args:
-        ratio: ratio of repeating units in a copolymer
-        wavelength: wavelength [nm]. If None, static dipole polarizability is computed.
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, defaultcam-b3lyp-d3bj)
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        td_method: Using method in the TD-DFT calculation (str, default:cam-b3lyp-d3bj)
-        td_basis: Using basis set in the TD-DFT calculation (str, default:6-311+G(2d,p))
-        td_basis_gen: Using basis set in the TD-DFT calculation for each element
-        n_state: Number of state in the TD-DFT calculation
-        p_state: Number of states, which is determined by [Num. of all excitation states] * p_state (float, 0.0 < p_state <= 1.0).
-                 p_state is given priority over n_state.
-        tda: Run with Tamm-Dancoff approximation (TDA), uses random-phase approximation (RPA) when false (boolean)
-        tdscf_maxiter: Maximum number of TDSCF solver iterations (int)
+    Parameters
+    ----------
+    mols : rdkit.Chem.Mol or iterable of rdkit.Chem.Mol
+        One molecule or a reusable collection in composition order. Each
+        molecule must have the conformer selected by ``confId``.
+    density : float
+        Bulk mass density in g/cm³.
+    ratio : list, numpy.ndarray or None
+        Composition weights in molecule order, passed to
+        ``core.calc.refractive_index``. Default is ``None`` for equal weights.
+    wavelength : float, sequence of float or None
+        Wavelength or wavelengths in nm. Default is ``None`` for static
+        refractive index.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize each selected conformer before calculating the property and
+        write the resulting coordinates to its input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is
+        ``'refractive_index_sos'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Method for geometry optimization. Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    td_method : str
+        Using method in the TD-DFT calculation.
+        Default is ``'cam-b3lyp-d3bj'``.
+    td_basis : str
+        Using basis set in the TD-DFT calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    td_basis_gen : dict
+        Using basis set in the TD-DFT calculation for each element. Default is
+        ``{'Br': '6-311G(d,p)', 'I': 'lanl2dz'}``.
+    n_state : int
+        Number of state in the TD-DFT calculation. Default is ``1000``.
+    p_state : float or None
+        Fraction of excited states passed to the time-dependent solver.
+        Default is ``None`` to use ``n_state``.
+    tda : bool
+        Run with Tamm-Dancoff approximation (TDA), uses random-phase
+        approximation (RPA) when false. Default is ``False``.
+    tdscf_maxiter : int
+        Maximum number of iterations for the time-dependent SCF solver.
+        Default is ``60``.
+    td_output : str or None
+        Output filename for the excited-state results. A falsy value
+        suppresses the JSON file. Default is ``'refractive_index_sos_tddft.json'``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``polarizability_sos``.
 
-    return
-        Refractive index data (list of dict)
-            frequency dependent refractive index (float)
-            frequency dependent dipole polarizability of repeating units (float, angstrom^3)
-            frequency dependent dipole polarizability tensor of repeating units (float, angstrom^3)
+    Returns
+    -------
+    dict
+        Dimensionless ``refractive_index_sos`` for the static
+        result and ``refractive_index_sos_*`` for dynamic
+        results with integer wavelength suffixes in nm,
+        plus per-component polarizability fields in Å³.
+
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     if wavelength is None:
         wavelength = [None]
@@ -605,7 +992,7 @@ def refractive_index_sos(mols, density, ratio=None, wavelength=None, confId=0, o
 
     ri_data = {}
     for i, l in enumerate(wavelength): 
-        if i is None:
+        if l is None:
             ri_data['refractive_index_sos'] = calc.refractive_index(a_list[:, i], density, mol_weight, ratio=ratio)
         else:
             ri_data['refractive_index_sos_%i' % int(l)] = calc.refractive_index(a_list[:, i], density, mol_weight, ratio=ratio)
@@ -621,42 +1008,93 @@ def abbe_number_sos(mols, density, ratio=None, confId=0, opt=True, work_dir=None
         td_method='cam-b3lyp-d3bj', td_basis='6-311+G(2d,p)', td_basis_gen={'Br': '6-311G(d,p)', 'I': 'lanl2dz'},
         n_state=1000, p_state=0.003, tda=False, tdscf_maxiter=60, td_output='abbe_number_sos_tddft.json',
         total_charge=None, total_multiplicity=None, **kwargs):
-    """
-    sim.qm.abbe_number_sos
+    """Estimate the Abbe number from sum-over-states refractive indices.
 
-    Calculation of abbe's number by sum-over-states approach using TD-DFT calculation
+    Uses TD-DFT polarizabilities at 656, 589, and 486 nm.
 
-    Args:
-        mols: List of RDKit Mol object
-        density: [g/cm^3]
-    
-    Optional args:
-        ratio: ratio of repeating units in a copolymer
-        confID: Target conformer ID (int)
-        opt: Do optimization (boolean)
-        work_dir: Work directory path (str)
-        omp: Num of threads of OpenMP in the quantum chemical calculation (int)
-        memory: Using memory in the quantum chemical calculation (int, MB)
-        opt_method: Using method in the optimize calculation (str, defaultcam-b3lyp-d3bj)
-        opt_basis_gen: Using basis set in the optimize calculation for each element
-        opt_basis: Using basis set in the optimize calculation (str, default:6-31G(d,p))
-        td_method: Using method in the TD-DFT calculation (str, default:cam-b3lyp-d3bj)
-        td_basis: Using basis set in the TD-DFT calculation (str, default:6-311+G(2d,p))
-        td_basis_gen: Using basis set in the TD-DFT calculation for each element
-        n_state: Number of state in the TD-DFT calculation
-        p_state: Number of states, which is determined by [Num. of all excitation states] * p_state (float, 0.0 < p_state <= 1.0).
-                 p_state is given priority over n_state.
-        tda: Run with Tamm-Dancoff approximation (TDA), uses random-phase approximation (RPA) when false (boolean)
-        tdscf_maxiter: Maximum number of TDSCF solver iterations (int)
+    Parameters
+    ----------
+    mols : rdkit.Chem.Mol or iterable of rdkit.Chem.Mol
+        One molecule or a reusable collection in composition order. Each
+        molecule must have the conformer selected by ``confId``.
+    density : float
+        Bulk mass density in g/cm³.
+    ratio : list, numpy.ndarray or None
+        Composition weights in molecule order, passed to
+        ``core.calc.refractive_index``. Default is ``None`` for equal weights.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    opt : bool
+        Optimize each selected conformer before calculating the property and
+        write the resulting coordinates to its input molecule. Default is
+        ``True``.
+    work_dir : str or None
+        Work directory path. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    log_name : str
+        Base name used for solver log output. Default is ``'abbe_number_sos'``.
+    qm_solver : str
+        Quantum chemistry backend selector passed to QMw. Default is
+        ``'psi4'``.
+    opt_method : str
+        Using method in the optimize calculation.
+        Default is ``'wb97m-d3bj'``.
+    opt_basis : str
+        Using basis set in the optimize calculation.
+        Default is ``'6-31G(d,p)'``.
+    opt_basis_gen : dict
+        Using basis set in the optimize calculation for each element. Default
+        is ``{'Br': '6-31G(d,p)', 'I': 'lanl2dz'}``.
+    geom_iter : int
+        Maximum geometry optimization iterations. Default is ``50``.
+    geom_conv : str
+        Geometry convergence criterion passed to the wrapper. Default is
+        ``'QCHEM'``.
+    geom_algorithm : str
+        Optimization step algorithm passed to the quantum chemistry wrapper.
+        Default is ``'RFO'``.
+    td_method : str
+        Using method in the TD-DFT calculation.
+        Default is ``'cam-b3lyp-d3bj'``.
+    td_basis : str
+        Using basis set in the TD-DFT calculation.
+        Default is ``'6-311+G(2d,p)'``.
+    td_basis_gen : dict
+        Using basis set in the TD-DFT calculation for each element. Default is
+        ``{'Br': '6-311G(d,p)', 'I': 'lanl2dz'}``.
+    n_state : int
+        Number of state in the TD-DFT calculation. Default is ``1000``.
+    p_state : float
+        Number of states, which is determined by [Num. of all excitation
+        states] * p_state (float, 0.0 < p_state <= 1.0). p_state is given
+        priority over n_state. Default is ``0.003``.
+    tda : bool
+        Run with Tamm-Dancoff approximation (TDA), uses random-phase
+        approximation (RPA) when false. Default is ``False``.
+    tdscf_maxiter : int
+        Maximum number of iterations for the time-dependent SCF solver.
+        Default is ``60``.
+    td_output : str or None
+        Output filename for the excited-state results. A falsy value
+        suppresses the JSON file. Default is ``'abbe_number_sos_tddft.json'``.
+    total_charge : int or None
+        Total charge in elementary charges, if specified. Default is ``None``.
+    total_multiplicity : int or None
+        Spin multiplicity override. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``refractive_index_sos``.
 
-    return
-        Abbe's number data (dict)
-            abbe_number (float)
-            refractive_index_656 (float)
-            refractive_index_589 (float)
-            refractive_index_486 (float)
-            frequency dependent dipole polarizability of repeating units (float, angstrom^3)
-            frequency dependent dipole polarizability tensor of repeating units (float, angstrom^3)
+    Returns
+    -------
+    dict
+        Dimensionless ``abbe_number_sos`` and ``refractive_index_sos_*`` at
+        the three wavelengths, plus per-component polarizabilities in Å³.
+
+    Notes
+    -----
+    Requires a QM backend that implements the requested calculation. The
+    backend can write log and scratch files.
     """
     if type(mols) is Chem.Mol: mols = [mols]
     mol_weight = [calc.molecular_weight(mol) for mol in mols]

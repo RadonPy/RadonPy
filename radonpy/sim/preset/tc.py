@@ -6,6 +6,7 @@
 # sim.preset.tc module
 # ******************************************************************************
 
+"""Run and analyze equilibrium and nonequilibrium thermal transport workflows."""
 import os
 import numpy as np
 from scipy import stats
@@ -20,7 +21,47 @@ __version__ = '1.0b2'
 
 
 class NEMD_MP(preset.Preset):
+    """Configure Müller–Plathe reverse nonequilibrium thermal transport.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``False``.
+    **kwargs : dict
+        Read here: ``dat_file`` (default ``'%snemd_TC-MP_%s.data' % (prefix,
+        axis)``), ``pdb_file`` (default ``'%snemd_TC-MP_%s.pdb' % (prefix,
+        axis)``), ``in_file`` (default ``'%snemd_TC-MP_%s.in' % (prefix,
+        axis)``), ``log_file`` (default ``'%snemd_TC-MP_%s.log' % (prefix,
+        axis)``), ``dump_file`` (default ``None``), ``xtc_file`` (default
+        ``None``), ``dump_file`` (default ``'%snemd_TC-MP_%s.dump' % (prefix,
+        axis)``), ``xtc_file`` (default ``'%snemd_TC-MP_%s.xtc' % (prefix,
+        axis)``), ``rst1_file`` (default ``'%snemd_TC-MP_%s_1.rst' % (prefix,
+        axis)``), ``rst2_file`` (default ``'%snemd_TC-MP_%s_2.rst' % (prefix,
+        axis)``), ``tprof_file`` (default ``'%sslabtemp_%s.profile' % (prefix,
+        axis)``), ``lJprof_file`` (default ``'%sheatflux_left_%s.profile' %
+        (prefix, axis)``), ``rJprof_file`` (default
+        ``'%sheatflux_right_%s.profile' % (prefix, axis)``), ``last_str``
+        (default ``'%snemd_TC-MP_%s_last.dump' % (prefix, axis)``),
+        ``last_data`` (default ``'%snemd_TC-MP_%s_last.data' % (prefix,
+        axis)``), ``pickle_file`` (default ``'%snemd_TC-MP_%s_last.pickle' %
+        (prefix, axis)``), ``json_file`` (default ``'%snemd_TC-MP_%s_last.json'
+        % (prefix, axis)``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, mol, axis='x', prefix='', work_dir=None, save_dir=None, solver_path=None, no_traj=False, **kwargs):
+        """Initialize NEMD_MP. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.axis = axis
         self.dat_file = kwargs.get('dat_file', '%snemd_TC-MP_%s.data' % (prefix, axis))
@@ -47,31 +88,52 @@ class NEMD_MP(preset.Preset):
     def exec(self, confId=0, step=5000000, time_step=0.2, temp=300.0,
              decomp=False, step_decomp=500000, decomp_intermol=False,
              omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tc.NEMD_MP.exec
+        """Run the LAMMPS thermal transport workflow with reverse heat exchange.
 
         Preset of thermal conductivity calculation by kinetic energy exchanging NEMD, a.k.a. reverse NEMD (RNEMD).
         LAMMPS only
 
-        Args:
-            mol: RDKit Mol object
-        
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of step (int)
-            time_step: Timestep (float)
-            axis: Target axis (str)
-            temp: Avarage temperature (float, K)
-            decomp: Do decomposition analysis of heat flux (boolean)
-            step_decomp: Number of step in decomposition analysis (int)
-            solver_path: File path of LAMMPS (str) 
-            work_dir: Path of work directory (str)
-            omp: Number of threads of OpenMP (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPU (int)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``5000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Avarage temperature (float, K). Default is ``300.0``.
+        decomp : bool
+            Do decomposition analysis of heat flux. Default is ``False``.
+        step_decomp : int
+            Number of step in decomposition analysis. Default is ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        omp : int
+            Number of threads of OpenMP. Default is ``1``.
+        mpi : int
+            Number of MPI process. Default is ``1``.
+        gpu : int
+            Number of GPU. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Read here: ``rep`` (default ``3``), ``rep_other`` (default ``1``).
 
-        Returns:
-            RDKit Mol object
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Final molecular structure from a successful run. The handled
+            process-failure path can return None.
+
+        Notes
+        -----
+        Runs LAMMPS using a parameterized preset molecule with the selected
+        conformer and an orthorhombic cell. Writes simulation output and the final molecular state.
+        A successful run updates ``self.mol``.
         """
         rep = kwargs.get('rep', 3)
         repo = kwargs.get('rep_other', 1)
@@ -126,6 +188,38 @@ class NEMD_MP(preset.Preset):
     def make_lammps_input(self, confId=0, step=5000000, time_step=0.2, temp=300.0, rep=3, rep_other=1,
                             decomp=False, step_decomp=500000, decomp_intermol=False, **kwargs):
 
+        """Write LAMMPS inputs for reverse heat exchange.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``5000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        rep : int
+            Cell replication along the transport direction. Default is ``3``.
+        rep_other : int
+            Cell replication along the transverse directions. Default is ``1``.
+        decomp : bool
+            Enable decomp when true. Default is ``False``.
+        step_decomp : int
+            Number of time steps used for decomposition output. Default is
+            ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        **kwargs : dict
+            Read here: ``slab`` (default ``20``), ``exchg`` (default ``1000``),
+            ``Nevery`` (default ``1``).
+
+        Returns
+        -------
+        bool
+            True after writing the input files.
+        """
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
         seed = np.random.randint(1000, 999999)
@@ -464,6 +558,21 @@ quit
 
     def analyze(self, ignore_log=[], **kwargs):
 
+        """Construct the thermal transport analyzer.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
+        **kwargs : dict
+            Forwarded to ``NEMD_MP_Analyze``.
+
+        Returns
+        -------
+        NEMD_MP_Analyze
+            Analyzer configured for the preset output files.
+        """
         anal = NEMD_MP_Analyze(
             axis = self.axis,
             log_file  = os.path.join(self.work_dir, self.log_file),
@@ -482,7 +591,27 @@ quit
 
 
 class NEMD_MP_Analyze(lammps.Analyze):
+    """Analyze Müller–Plathe temperature gradients and heat flux.
+
+    Parameters
+    ----------
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    ignore_log : sequence of str
+        Log message prefixes or entries to exclude while reading output.
+        Default is ``[]``.
+    **kwargs : dict
+        Read here: ``log_file`` (default ``'%snemd_TC-MP_%s.log' % (prefix,
+        axis)``), ``tprof_file`` (default ``'%sslabtemp_%s.profile' % (prefix,
+        axis)``), ``lJprof_file`` (default ``'%sheatflux_left_%s.profile' %
+        (prefix, axis)``), ``rJprof_file`` (default
+        ``'%sheatflux_right_%s.profile' % (prefix, axis)``). Forwarded to
+        ``super().__init__``.
+    """
     def __init__(self, axis='x', prefix='', ignore_log=[], **kwargs):
+        """Initialize NEMD_MP_Analyze. See the class docstring for parameters."""
         kwargs['log_file'] = kwargs.get('log_file', '%snemd_TC-MP_%s.log' % (prefix, axis))
         super().__init__(ignore_log=ignore_log, **kwargs)
         self.axis = axis
@@ -503,6 +632,41 @@ class NEMD_MP_Analyze(lammps.Analyze):
 
     def calc_tc(self, init=4000, last=None, decomp=False, tschunk=1, printout=False, save=False, save_name='analyze'):
 
+        """Divide the heat flux by the magnitude of the mean temperature gradient.
+
+        Parameters
+        ----------
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``4000``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        decomp : bool
+            Calculate heat-flux component contributions as well. Default is
+            ``False``.
+        tschunk : int
+            Number of profile blocks grouped when examining the temperature
+            profile. Default is ``1``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : bool
+            Enable save when true. Default is ``False``.
+        save_name : str
+            Analysis output directory name under the log directory. Default is
+            ``'analyze'``.
+
+        Returns
+        -------
+        float
+            Thermal conductivity in W/(m K).
+
+        Notes
+        -----
+        Updates property and convergence tables on the analyzer. The gradient
+        and heat-flux fits use the specified positional interval on their
+        respective output series. Saves CSV and diagnostic plots when enabled.
+        """
         if save:
             save_dir = os.path.join(os.path.dirname(self.log_file), save_name)
         else:
@@ -553,12 +717,48 @@ class NEMD_MP_Analyze(lammps.Analyze):
 
     def get_Tgrad_twoway(self, temp_file, length, threshold_r2=0.98, threshold_r2_i=0.95, threshold_rate=0.667,
                          printout=False, save=None, init=500, last=None, tschunk=1):
-        """
-        preset.tc.NEMD_MP.get_Tgrad_twoway
+        """Fit temperature gradients in both directions away from the exchange
+        slab.
 
-        Args:
-            temp_file: Chunk averaged data of temperature
-            length: Cell length along heat flux (float, angstrom)
+        Parameters
+        ----------
+        temp_file : str or path-like
+            Chunk averaged data of temperature.
+        length : float
+            Cell dimension along the transport axis, in angstroms.
+        threshold_r2 : float
+            Minimum coefficient of determination for the fitted mean profile.
+            Default is ``0.98``.
+        threshold_r2_i : float
+            Minimum coefficient of determination used in per-profile checks.
+            Default is ``0.95``.
+        threshold_rate : float
+            Minimum fraction of accepted profile blocks. Default is ``0.667``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : str or None
+            Directory for optional plot and fit-diagnostic files. Default is
+            ``None``.
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``500``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        tschunk : int
+            Number of temperature-profile samples grouped for analysis. Default
+            is ``1``.
+
+        Returns
+        -------
+        dict
+            Temperature gradient in K/m, fit statistics, and a per-frame
+            acceptance fraction.
+
+        Notes
+        -----
+        The overall flag combines fit thresholds on the mean profile with the
+        fraction of per-block fits that pass.
         """   
         tgrads = []
         nchunk = 0
@@ -682,6 +882,32 @@ class NEMD_MP_Analyze(lammps.Analyze):
 
     def calc_heatflux_mp(self, thermo_df, init=0, last=None, heatflux='v_heatflux', printout=False, save=None):
 
+        """Fit accumulated exchanged energy per area against elapsed time.
+
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Thermo log table with Time in femtoseconds.
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``0``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        heatflux : str
+            Column with accumulated energy per area in J/m². Default is
+            ``'v_heatflux'``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : str or None
+            Directory for optional plot and fit-diagnostic files. Default is
+            ``None``.
+
+        Returns
+        -------
+        dict
+            Qgrad in W/m², intercept and regression diagnostics.
+        """
         grad, k, r, p, se = stats.linregress(thermo_df['Time'].iloc[init:last]*1e-15, thermo_df[heatflux].iloc[init:last])
         r2 = r**2
         grad_data = {'Qgrad':grad, 'Qgrad_k':k, 'Qgrad_r2':r2, 'Qgrad_p':p, 'Qgrad_SE':se}
@@ -717,6 +943,22 @@ class NEMD_MP_Analyze(lammps.Analyze):
 
     def analyze_decomp(self, tc=1.0, vol=None):
 
+        """Resolve thermal conductivity into heat-flux contributions.
+
+        Parameters
+        ----------
+        tc : float
+            Total thermal conductivity used to scale the components in W/(m K).
+            Default is ``1.0``.
+        vol : float or None
+            Cell volume override in cubic angstroms. Default is ``None``.
+
+        Returns
+        -------
+        tuple of dict
+            Thermal conductivity components and heat flux components,
+            respectively.
+        """
         df_l = self.read_ave(self.lJprof_file)
         df_r = self.read_ave(self.rJprof_file)
 
@@ -769,34 +1011,61 @@ class NEMD_MP_Analyze(lammps.Analyze):
 
 
 class NEMD_MP_Additional(NEMD_MP):
+    """Configure continuation of a Müller–Plathe workflow.
+
+    See ``NEMD_MP`` for inherited methods and constructor parameters.
+    """
     def exec(self, confId=0, step=5000000, time_step=0.2, temp=300.0,
              decomp=False, step_decomp=500000, decomp_intermol=False,
              omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tc.NEMD_MP_Additional.exec
+        """Run the LAMMPS thermal transport workflow with continued reverse heat
+        exchange.
 
         Preset of thermal conductivity calculation by kinetic energy exchanging NEMD, a.k.a. reverse NEMD (RNEMD).
         LAMMPS only
 
-        Args:
-            mol: RDKit Mol object
-        
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of step (int)
-            time_step: Timestep (float)
-            axis: Target axis (str)
-            temp: Avarage temperature (float, K)
-            decomp: Do decomposition analysis of heat flux (boolean)
-            step_decomp: Number of step in decomposition analysis (int)
-            solver_path: File path of LAMMPS (str) 
-            work_dir: Path of work directory (str)
-            omp: Number of threads of OpenMP (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPU (int)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``5000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Avarage temperature (float, K). Default is ``300.0``.
+        decomp : bool
+            Do decomposition analysis of heat flux. Default is ``False``.
+        step_decomp : int
+            Number of step in decomposition analysis. Default is ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        omp : int
+            Number of threads of OpenMP. Default is ``1``.
+        mpi : int
+            Number of MPI process. Default is ``1``.
+        gpu : int
+            Number of GPU. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
 
-        Returns:
-            RDKit Mol object
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Final molecular structure from a successful run. The handled
+            process-failure path can return None.
+
+        Notes
+        -----
+        Runs LAMMPS using a parameterized preset molecule with the selected
+        conformer and an orthorhombic cell. It writes a data file from that
+        molecule, then writes the simulation output and final molecular state.
+        A successful run updates ``self.mol``.
         """
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         if decomp and lmp._use_kokkos(gpu):
@@ -842,6 +1111,34 @@ class NEMD_MP_Additional(NEMD_MP):
     def make_lammps_input(self, confId=0, step=5000000, time_step=0.2, temp=300.0,
                             decomp=False, step_decomp=500000, decomp_intermol=False, **kwargs):
 
+        """Write LAMMPS inputs for continued reverse heat exchange.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``5000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        decomp : bool
+            Enable decomp when true. Default is ``False``.
+        step_decomp : int
+            Number of time steps used for decomposition output. Default is
+            ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        **kwargs : dict
+            Read here: ``slab`` (default ``20``), ``exchg`` (default ``1000``),
+            ``Nevery`` (default ``1``).
+
+        Returns
+        -------
+        bool
+            True after writing the input files.
+        """
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
 
@@ -1159,7 +1456,49 @@ quit
 
 
 class NEMD_Langevin(preset.Preset):
+    """Configure thermal transport between hot and cold Langevin regions.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``False``.
+    **kwargs : dict
+        Read here: ``dat_file`` (default ``'%snemd_TC-Langevin_%s.data' %
+        (prefix, axis)``), ``pdb_file`` (default ``'%snemd_TC-Langevin_%s.pdb'
+        % (prefix, axis)``), ``in_file`` (default ``'%snemd_TC-Langevin_%s.in'
+        % (prefix, axis)``), ``log_file`` (default
+        ``'%snemd_TC-Langevin_%s.log' % (prefix, axis)``), ``dump_file``
+        (default ``None``), ``xtc_file`` (default ``None``), ``dump_file``
+        (default ``'%snemd_TC-Langevin_%s.dump' % (prefix, axis)``),
+        ``xtc_file`` (default ``'%snemd_TC-Langevin_%s.xtc' % (prefix,
+        axis)``), ``rst1_file`` (default ``'%snemd_TC-Langevin_%s_1.rst' %
+        (prefix, axis)``), ``rst2_file`` (default
+        ``'%snemd_TC-Langevin_%s_2.rst' % (prefix, axis)``), ``tprof_file``
+        (default ``'%sslabtemp_%s.profile' % (prefix, axis)``), ``Jprof_file``
+        (default ``'%sheatflux_%s.profile' % (prefix, axis)``), ``JDprof_file``
+        (default ``'%sheatflux_decomp_%s.profile' % (prefix, axis)``),
+        ``last_str`` (default ``'%snemd_TC-Langevin_%s_last.dump' % (prefix,
+        axis)``), ``last_data`` (default ``'%snemd_TC-Langevin_%s_last.data' %
+        (prefix, axis)``), ``pickle_file`` (default
+        ``'%snemd_TC-Langevin_%s_last.pickle' % (prefix, axis)``),
+        ``json_file`` (default ``'%snemd_TC-Langevin_%s_last.json' % (prefix,
+        axis)``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, mol, axis='x', prefix='', work_dir=None, save_dir=None, solver_path=None, no_traj=False, **kwargs):
+        """Initialize NEMD_Langevin. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.axis = axis
         self.dat_file = kwargs.get('dat_file', '%snemd_TC-Langevin_%s.data' % (prefix, axis))
@@ -1186,32 +1525,55 @@ class NEMD_Langevin(preset.Preset):
     def exec(self, confId=0, step=10000000, time_step=0.2, h_temp=320.0, l_temp=280.0,
              decomp=False, step_decomp=500000, decomp_intermol=False,
              omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tc.NEMD_Langevin.exec
+        """Run the LAMMPS thermal transport workflow with hot and cold Langevin
+        regions.
 
         Preset of thermal conductivity calculation by Langevin thermostat NEMD.
         LAMMPS only
 
-        Args:
-            mol: RDKit Mol object
-        
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of step (int)
-            time_step: Timestep (float)
-            axis: Target axis (str)
-            h_temp: Higher temperature (float, K)
-            l_temp: Lower temperature (float, K)
-            decomp: Do decomposition analysis of heat flux (boolean)
-            step_decomp: Number of step in decomposition analysis (int)
-            solver_path: File path of LAMMPS (str) 
-            work_dir: Path of work directory (str)
-            omp: Number of threads of OpenMP (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPU (int)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``10000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        h_temp : float
+            Higher temperature (float, K). Default is ``320.0``.
+        l_temp : float
+            Lower temperature (float, K). Default is ``280.0``.
+        decomp : bool
+            Do decomposition analysis of heat flux. Default is ``False``.
+        step_decomp : int
+            Number of step in decomposition analysis. Default is ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        omp : int
+            Number of threads of OpenMP. Default is ``1``.
+        mpi : int
+            Number of MPI process. Default is ``1``.
+        gpu : int
+            Number of GPU. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Read here: ``rep`` (default ``3``), ``rep_other`` (default ``1``).
 
-        Returns:
-            RDKit Mol object
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Final molecular structure from a successful run. The handled
+            process-failure path can return None.
+
+        Notes
+        -----
+        Runs LAMMPS using a parameterized preset molecule with the selected
+        conformer and an orthorhombic cell. Writes simulation output and the final molecular state.
+        A successful run updates ``self.mol``.
         """
 
         rep = kwargs.get('rep', 3)
@@ -1268,6 +1630,40 @@ class NEMD_Langevin(preset.Preset):
     def make_lammps_input(self, confId=0, step=5000000, time_step=0.2, h_temp=320.0, l_temp=280.0, rep=3, rep_other=1,
                           decomp=False, step_decomp=500000, decomp_intermol=False, **kwargs):
         
+        """Write LAMMPS inputs for hot and cold Langevin regions.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``5000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        h_temp : float
+            Temperature of the hot reservoir in kelvin. Default is ``320.0``.
+        l_temp : float
+            Temperature of the cold reservoir in kelvin. Default is ``280.0``.
+        rep : int
+            Cell replication along the transport direction. Default is ``3``.
+        rep_other : int
+            Cell replication along the transverse directions. Default is ``1``.
+        decomp : bool
+            Enable decomp when true. Default is ``False``.
+        step_decomp : int
+            Number of time steps used for decomposition output. Default is
+            ``500000``.
+        decomp_intermol : bool
+            Enable decomp intermol when true. Default is ``False``.
+        **kwargs : dict
+            Read here: ``slab`` (default ``20``), ``avetime`` (default
+            ``1000``), ``Nevery`` (default ``1``).
+
+        Returns
+        -------
+        bool
+            True after writing the input files.
+        """
         seed1 = np.random.randint(1000, 999999)
         seed2 = np.random.randint(1000, 999999)
 
@@ -1581,6 +1977,19 @@ quit
 
     def analyze(self, ignore_log=[]):
 
+        """Construct the thermal transport analyzer.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
+
+        Returns
+        -------
+        NEMD_Langevin_Analyze
+            Analyzer configured for the preset output files.
+        """
         anal = NEMD_Langevin_Analyze(
             axis = self.axis,
             log_file  = os.path.join(self.work_dir, self.log_file),
@@ -1597,7 +2006,28 @@ quit
 
 
 class NEMD_Langevin_Analyze(lammps.Analyze):
+    """Analyze Langevin reservoir heat exchange and the resulting temperature
+    gradient.
+
+    Parameters
+    ----------
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    ignore_log : sequence of str
+        Log message prefixes or entries to exclude while reading output.
+        Default is ``[]``.
+    **kwargs : dict
+        Read here: ``log_file`` (default ``'%snemd_TC-MP_%s.log' % (prefix,
+        axis)``), ``tprof_file`` (default ``'%sslabtemp_%s.profile' % (prefix,
+        axis)``), ``JDprof_file`` (default ``'%sheatflux_decomp_%s.profile' %
+        (prefix, axis)``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, axis='x', prefix='', ignore_log=[], **kwargs):
+        """Initialize NEMD_Langevin_Analyze. See the class docstring for
+        parameters.
+        """
         kwargs['log_file'] = kwargs.get('log_file', '%snemd_TC-MP_%s.log' % (prefix, axis))
         super().__init__(ignore_log=ignore_log, **kwargs)
         self.axis = axis
@@ -1612,6 +2042,42 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
     def calc_tc(self, init=4000, last=None, decomp=False, tschunk=5, printout=False, save=None, save_name='analyze'):
 
+        """Divide the heat flux by the magnitude of the temperature gradient.
+
+        Parameters
+        ----------
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``4000``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        decomp : bool
+            Calculate heat-flux component contributions as well. Default is
+            ``False``.
+        tschunk : int
+            Number of profile blocks grouped when examining the temperature
+            profile. Default is ``5``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : bool or None
+            Write property and convergence tables when truthy. Default is
+            ``None``.
+        save_name : str
+            Analysis output directory name under the log directory. Default is
+            ``'analyze'``.
+
+        Returns
+        -------
+        float
+            Thermal conductivity in W/(m K).
+
+        Notes
+        -----
+        Updates property and convergence tables on the analyzer. The gradient
+        and heat-flux fits use the specified positional interval on their
+        respective output series. Saves CSV and diagnostic plots when enabled.
+        """
         if save:
             save_dir = os.path.join(os.path.dirname(self.log_file), save_name)
         else:
@@ -1659,12 +2125,42 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
     def get_Tgrad_oneway(self, temp_file, length, threshold_r2=0.99, threshold_p=1e-7, target_temp=200,
                          printout=True, save=None, init=100, last=None, tschunk=5):
-        """
-        preset.tc.NEMD_Langevin.get_Tgrad_oneway
+        """Fit the temperature gradient between Langevin reservoirs.
 
-        Args:
-            temp_data: Chunk averaged data of temperature
-            length: Cell length along heat flux (float, angstrom)
+        Parameters
+        ----------
+        temp_file : str or path-like
+            Temperature profile file.
+        length : float
+            Cell dimension along the transport axis, in angstroms.
+        threshold_r2 : float
+            Minimum coefficient of determination for the fitted mean profile.
+            Default is ``0.99``.
+        threshold_p : float
+            Largest p-value allowed by the fit check. Default is ``1e-07``.
+        target_temp : float
+            Temperature threshold in kelvin used to identify bins for the
+            one-way fit. Default is ``200``.
+        printout : bool
+            Enable printout when true. Default is ``True``.
+        save : str or None
+            Directory for optional plot and fit-diagnostic files. Default is
+            ``None``.
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``100``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        tschunk : int
+            Number of temperature-profile samples grouped for analysis. Default
+            is ``5``.
+
+        Returns
+        -------
+        dict
+            Temperature gradient in K/m, fit statistics, temperature spread,
+            and acceptance flag.
         """   
         tgrads = []
         nchunk = 0
@@ -1738,6 +2234,35 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
     def calc_heatflux_langevin(self, thermo_df, init=0, last=None, langin='v_heatfin', langout='v_heatfout', printout=True, save=None):
 
+        """Average fitted heat fluxes from the two Langevin reservoirs.
+
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Thermo log table with Time in femtoseconds.
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``0``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        langin : str
+            Column for the heat source. Its values are sign-reversed for
+            fitting. Default is ``'v_heatfin'``.
+        langout : str
+            Column for the heat sink. Default is ``'v_heatfout'``.
+        printout : bool
+            Enable printout when true. Default is ``True``.
+        save : str or None
+            Directory for optional plot and fit-diagnostic files. Default is
+            ``None``.
+
+        Returns
+        -------
+        dict
+            Mean and reservoir-specific heat fluxes in W/m² with fit
+            diagnostics.
+        """
         grad1, k1, r1, p1, se1 = stats.linregress(thermo_df['Time'].iloc[init:last]*1e-15, thermo_df[langin].iloc[init:last]*-1)
         r2_1 = r1**2
 
@@ -1783,6 +2308,19 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
     def analyze_decomp(self, tc=1.0):
 
+        """Resolve Langevin thermal conductivity into flux contributions.
+
+        Parameters
+        ----------
+        tc : float
+            Total thermal conductivity used to scale the components in W/(m K).
+            Default is ``1.0``.
+
+        Returns
+        -------
+        dict
+            Thermal conductivity contributions by recorded flux component.
+        """
         df = self.read_ave(self.JDprof_file)
         values = (df.sum(axis=0)/df.iloc[:, 0].sum(axis=0)).to_numpy()*tc
 
@@ -1813,7 +2351,40 @@ class NEMD_Langevin_Analyze(lammps.Analyze):
 
 
 class EMD_GK(preset.Preset):
+    """Configure equilibrium heat-flux sampling for Green–Kubo analysis.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``False``.
+    **kwargs : dict
+        Read here: ``dat_file`` (default ``'emd_TC-GK.data'``), ``pdb_file``
+        (default ``'emd_TC-GK.pdb'``), ``in_file`` (default
+        ``'emd_TC-GK.in'``), ``log_file`` (default ``'emd_TC-GK.log'``),
+        ``dump_file`` (default ``None``), ``xtc_file`` (default ``None``),
+        ``dump_file`` (default ``'emd_TC-GK.dump'``), ``xtc_file`` (default
+        ``'emd_TC-GK.xtc'``), ``rst1_file`` (default ``'emd_TC-GK_1.rst'``),
+        ``rst2_file`` (default ``'emd_TC-GK_2.rst'``), ``kappa_file`` (default
+        ``'emd_TC-GK_kappa.profile'``), ``autocorr_file`` (default
+        ``'autocorr_heatflux.profile'``), ``last_str`` (default
+        ``'emd_TC-GK_last.dump'``), ``last_data`` (default
+        ``'emd_TC-GK_last.data'``), ``pickle_file`` (default
+        ``'emd_TC-GK_last.pickle'``), ``json_file`` (default
+        ``'emd_TC-GK_last.json'``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, save_dir=None, solver_path=None, no_traj=False, **kwargs):
+        """Initialize EMD_GK. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
 
         self.dat_file = kwargs.get('dat_file', 'emd_TC-GK.data')
@@ -1838,30 +2409,51 @@ class EMD_GK(preset.Preset):
 
     def exec(self, confId=0, step=10000000, time_step=0.2, temp=300.0, hfsample=5, hfcorrlen=5000,
              omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tc.EMD_GK.exec
+        """Run the LAMMPS thermal transport workflow with equilibrium heat-flux
+        sampling.
 
         Preset of thermal conductivity calculation by Green-Kubo method.
         LAMMPS only
 
-        Args:
-            mol: RDKit Mol object
-        
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of step (int)
-            time_step: Timestep (float)
-            temp: Temperature (float, K)
-            hfsample: Sample interval of heat flux (int)
-            hfcorrlen: Correlation length of heat flux (int)
-            solver_path: File path of LAMMPS (str) 
-            work_dir: Path of work directory (str)
-            omp: Number of threads of OpenMP (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPU (int)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``10000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Temperature (float, K). Default is ``300.0``.
+        hfsample : int
+            Sample interval of heat flux. Default is ``5``.
+        hfcorrlen : int
+            Correlation length of heat flux. Default is ``5000``.
+        omp : int
+            Number of threads of OpenMP. Default is ``1``.
+        mpi : int
+            Number of MPI process. Default is ``1``.
+        gpu : int
+            Number of GPU. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.make_lammps_input``.
 
-        Returns:
-            RDKit Mol object
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Final molecular structure from a successful run. The handled
+            process-failure path can return None.
+
+        Notes
+        -----
+        Runs LAMMPS using a parameterized preset molecule with the selected
+        conformer and an orthorhombic cell. Writes simulation output and the final molecular state.
+        A successful run updates ``self.mol``.
         """
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         if lmp._use_kokkos(gpu):
@@ -1902,6 +2494,31 @@ class EMD_GK(preset.Preset):
 
     def make_lammps_input(self, confId=0, step=10000000, time_step=0.2, temp=300.0, hfsample=5, hfcorrlen=5000, **kwargs):
 
+        """Write LAMMPS inputs for equilibrium heat-flux sampling.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of steps to configure. Default is ``10000000``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``0.2``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        hfsample : int
+            Heat-flux sampling interval in time steps. Default is ``5``.
+        hfcorrlen : int
+            Heat-flux correlation window length in samples. Default is
+            ``5000``.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        bool
+            True after writing the input files.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -2049,6 +2666,19 @@ quit
 
     def analyze(self, ignore_log=[]):
 
+        """Construct a LAMMPS analyzer for the Green–Kubo workflow.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
+
+        Returns
+        -------
+        lammps.Analyze
+            Analyzer configured for the equilibrium output files.
+        """
         anal = lammps.Analyze(
             log_file  = os.path.join(self.work_dir, self.log_file),
             traj_file = os.path.join(self.work_dir, self.xtc_file) if self.xtc_file is not None else None,
@@ -2062,6 +2692,21 @@ quit
 
 
 def restore(save_dir, **kwargs):
+    """Restore the molecular state for thermal transport.
+
+    Parameters
+    ----------
+    save_dir : str or None
+        Directory for saved results.
+    **kwargs : dict
+        Read here: ``method`` (default ``'TC-MP'``), ``axis`` (default
+        ``'x'``).
+
+    Returns
+    -------
+    rdkit.Chem.Mol or None
+        Restored molecule when the configured saved structure exists.
+    """
     method = kwargs.get('method', 'TC-MP')
     axis = kwargs.get('axis', 'x')
     if method == 'TC-GK':
@@ -2079,6 +2724,13 @@ def restore(save_dir, **kwargs):
 
 
 def helper_options():
+    """Return the defaults recognized by the pipeline helper.
+
+    Returns
+    -------
+    dict
+        Options specific to the thermal conductivity workflow.
+    """
     op = {
         'do_TC': False,
         'check_tc': False

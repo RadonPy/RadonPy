@@ -8,6 +8,7 @@
 # sim.preset.ef_dp module
 # ******************************************************************************
 
+"""Apply electric fields and analyze dipole and dielectric response."""
 __version__ = '1.0b2'
 
 import os
@@ -36,8 +37,46 @@ from scipy.optimize import OptimizeWarning
 warnings.simplefilter('ignore', (RuntimeWarning, OptimizeWarning))
 
 class further_Additional(eq.Equilibration):
+    """Configure electric-field simulations and dipole-response analysis.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``False``.
+    **kwargs : dict
+        Read here: ``evalue`` (default ``1.0``), ``axis`` (default ``'z'``),
+        ``freq`` (default ``1.0``), ``axis`` (default ``None``), ``process``
+        (default ``'dp'``), ``tuning_rate`` (default ``2e-07``), ``in_file``
+        (default ``'ef_%s_tuning.in' % self.direction``), ``dat_file`` (default
+        ``'ef_%s_tuning.data' % self.direction``), ``pdb_file`` (default
+        ``'ef_%s_tuning.pdb' % self.direction``), ``log_file`` (default
+        ``'ef_%s_tuning.log' % self.direction``), ``dump_file`` (default
+        ``None``), ``xtc_file`` (default ``None``), ``dump_file`` (default
+        ``'ef_%s_tuning.dump' % self.direction``), ``xtc_file`` (default
+        ``'ef_%s_tuning.xtc' % self.direction``), ``last_str`` (default
+        ``'ef_%s_tuning_last.dump' % self.direction``), ``last_data`` (default
+        ``'ef_%s_tuning_last.data' % self.direction``), ``json_file`` (default
+        ``'ef_%s_tuning_last.json' % self.direction``), ``pickle_file``
+        (default ``'ef_%s_tuning_last.pickle' % self.direction``), ``in_file``,
+        ``dat_file``, ``pdb_file``, ``log_file``, ``dump_file``, ``xtc_file``,
+        ``last_str``, ``last_data``, ``json_file``, ``pickle_file``. Forwarded
+        to ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, solver_path=None, idx=0, no_traj=False, **kwargs):
         
+        """Initialize further_Additional. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, solver_path=solver_path, **kwargs)
 
         self.evalue = kwargs.get('evalue', 1.0)
@@ -86,6 +125,38 @@ class further_Additional(eq.Equilibration):
     def exec_dp(self, confId=0, temp=300.0, press=1.0, eq_step=5, time_step=1.0,
                 omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
         
+        """Run the configured electric-field molecular dynamics stages.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        temp : float
+            Target temperature in kelvin. Default is ``300.0``.
+        press : float
+            Target pressure in atmospheres. Default is ``1.0``.
+        eq_step : float
+            Run length in millions of integration steps. Default is ``5``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.sampling_dp``.
+
+        Notes
+        -----
+        Updates the stored molecule and writes solver output.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = self.get_solver()
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -106,11 +177,50 @@ class further_Additional(eq.Equilibration):
 
 
     def log_reader(self):
+        """Select the log reader for the configured backend.
+
+        Returns
+        -------
+        type
+            LAMMPS Analyze or GROMACS Analyze class.
+        """
         return lammps.Analyze if self.solver == 'lammps' else gromacs.Analyze
 
 
     def sampling_dp(self, temp=300.0, press=1.0, step=5000000, time_step=1.0, **kwargs):
 
+        """Prepare an NPT sampling workflow with an electric field and dipole
+        output.
+
+        Parameters
+        ----------
+        temp : float
+            Target temperature in kelvin. Default is ``300.0``.
+        press : float
+            Target pressure in atmospheres. Default is ``1.0``.
+        step : int
+            Number of MD steps. Default is ``5000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``), ``dat_file``
+            (default ``self.dat_file``), ``dump_file`` (default
+            ``self.dump_file``), ``xtc_file`` (default ``self.xtc_file``),
+            ``last_str`` (default ``self.last_str``), ``last_data`` (default
+            ``self.last_data``), ``thermo_freq`` (default ``1000``),
+            ``dump_freq`` (default ``1000``), ``set_init_velocity`` (default
+            ``False``), ``ensemble_s`` (default ``'npt'``). Forwarded to
+            ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured sampling workflow.
+
+        Notes
+        -----
+        Uses the configured field mode and backend.
+        """
         p_dump = 1000
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
@@ -190,6 +300,20 @@ class further_Additional(eq.Equilibration):
     def tuning(self, tuning_plot, **kwargs):
 
         #echarge = 1.602176634E-19   # unit= e = 1.602176634E−19 C
+        """Estimate the electric-field amplitude from a tuning run.
+
+        Parameters
+        ----------
+        tuning_plot : bool
+            Select whether to produce the tuning plot.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        float
+            Estimated field amplitude in V/Å.
+        """
         echarge = const.e   # unit C
 
         log_file = os.path.join(self.work_dir, self.log_file)
@@ -239,6 +363,35 @@ class further_Additional(eq.Equilibration):
 
         # epsilon0 = 8.854187817E-12    # unit = farad / meter = C / volts / meter
         # echarge = 1.602176634E-19   # unit= e = 1.602176634E−19 C
+        """Fit the dielectric response to the simulated electric field.
+
+        Parameters
+        ----------
+        props : dict or None
+            Optional refractive_index used for the real-permittivity
+            correction. Default is ``None``.
+        printout : bool
+            Generate and save a diagnostic field and polarization plot. Default
+            is ``True``.
+        save : bool
+            Write the dielectric response table as a CSV. Default is ``True``.
+        **kwargs : dict
+            Accepted by the signature and unused by this analysis.
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row with displacement amplitude, phase, real and corrected real
+            permittivity, imaginary permittivity, loss tangent, fit
+            diagnostics, and remarks.
+
+        Notes
+        -----
+        Fits the second half of the last thermo segment. Dipoles in
+        elementary-charge angstroms divided by volume are converted to
+        polarization in C/m². The optional correction adds the square of the
+        refractive index minus one.
+        """
         epsilon0 = const.eps0   # unit: F/m
         echarge = const.e       # unit: C
 
@@ -303,6 +456,24 @@ class further_Additional(eq.Equilibration):
 
 
     def fitting(self, xdata, ydata, delta=None):
+        """Fit the chosen linear or sinusoidal response model.
+
+        Parameters
+        ----------
+        xdata : array_like
+            Independent-variable samples, in femtoseconds for the sinusoidal
+            model.
+        ydata : array_like
+            Observed response, in C/m² for the dielectric fit.
+        delta : float or None
+            Fixed intercept for the tuning fit. Default is ``None``.
+
+        Returns
+        -------
+        numpy.ndarray or list
+            Fitted parameters. The sinusoidal branch fits amplitude and phase,
+            and tuning fits a slope. A RuntimeError produces [0, 0].
+        """
         try:
             if self.process == 'dp':
                 popt, _ = optimize.curve_fit(self.theoretic_curve,
@@ -323,6 +494,23 @@ class further_Additional(eq.Equilibration):
 
 
     def theoretic_curve(self, x, a, delta):
+        """Evaluate the sinusoidal or linear response model.
+
+        Parameters
+        ----------
+        x : array_like
+            Time in femtoseconds for the dielectric model, or the linear tuning
+            coordinate.
+        a : float
+            Sinusoidal amplitude or line slope.
+        delta : float
+            Phase in radians for the dielectric model, or the line intercept.
+
+        Returns
+        -------
+        array_like
+            Predicted response at x.
+        """
         if self.process == 'dp':
             Y = a * np.cos((2*np.pi*self.freq*x*1e-15) - delta)   # unit = C / m^2
         elif self.process == 'tuning':
@@ -332,12 +520,53 @@ class further_Additional(eq.Equilibration):
 
     def complex_permittivity(self, epsilon0, a, delta):
         # unit = (C/m^2) / (volts/m) / epsilon0 = C/volts/m/epsilon0 = F/m/epsilon0 = None
+        """Convert fitted amplitude and phase to relative permittivity.
+
+        Parameters
+        ----------
+        epsilon0 : float
+            Vacuum permittivity in F/m.
+        a : float
+            Displacement amplitude in C/m².
+        delta : float
+            Fitted phase in radians.
+
+        Returns
+        -------
+        real : float
+            Real part of the relative permittivity.
+        imaginary : float
+            Imaginary part of the relative permittivity.
+        loss_tangent : float
+            Ratio of imaginary to real permittivity.
+        """
         r_perm = (a/(self.evalue*1e+10)) * np.cos(delta) / epsilon0
         i_perm = (a/(self.evalue*1e+10)) * np.sin(delta) / epsilon0
         return r_perm, i_perm, i_perm/r_perm
 
 
     def calc_diff(self, prop_data, fit_curve):
+        """Calculate the coefficient of determination and relative RMS error.
+
+        Parameters
+        ----------
+        prop_data : numpy.ndarray
+            Observed property values.
+        fit_curve : array_like
+            Predicted values at the same points.
+
+        Returns
+        -------
+        r2 : float
+            Coefficient of determination.
+        rmspe : float
+            Root-mean-square relative error, without multiplying by 100.
+
+        Notes
+        -----
+        The dielectric branch subtracts the observed mean from prop_data in
+        place.
+        """
         prop_data_mean = np.mean(prop_data)
         if self.process == 'dp':
             prop_data -= prop_data_mean

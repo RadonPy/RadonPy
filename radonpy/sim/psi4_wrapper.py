@@ -6,6 +6,7 @@
 # sim.psi4_wrapper module
 # ******************************************************************************
 
+"""Translate RDKit molecular structures into Psi4 jobs and read the results."""
 import numpy as np
 import os
 import gc
@@ -35,7 +36,34 @@ if const.mpi4py_avail:
 
 
 class Psi4w():
+    """Configure Psi4 calculations on a copy of the selected molecule.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    tmp_dir : str or None
+        Directory for temporary files. Default is ``None``.
+    name : str or None
+        Output basename. None uses radonpy. Default is ``None``.
+    **kwargs : dict
+        Read num_threads (or omp, then available CPU count), memory (1000 MB),
+        wfn, charge (molecule formal charge), multiplicity (derived from
+        radical count), method (wb97m-d3bj), basis (6-31G(d,p)), basis_Br,
+        basis_I (lanl2dz), basis_gen, SCF settings, cache_level, cc2wfn, and
+        DFT grid settings.
+
+    Notes
+    -----
+    Requires Psi4 and resp. Calculation setup changes Psi4's process-wide
+    options, scratch path, and active wavefunction state.
+    """
     def __init__(self, mol, confId=0, work_dir=None, tmp_dir=None, name=None, **kwargs):
+        """Initialize Psi4w. See the class docstring for parameters."""
         self.work_dir = work_dir if work_dir is not None else './'
         self.tmp_dir = tmp_dir if tmp_dir is not None else self.work_dir
         self.num_threads = kwargs.get('num_threads', kwargs.get('omp', utils.cpu_count()))
@@ -88,6 +116,7 @@ class Psi4w():
 
 
     def __del__(self):
+        """Clean Psi4 global state when disposing of this wrapper."""
         psi4.core.clean()
         psi4.core.clean_options()
         psi4.core.clean_variables()
@@ -97,17 +126,46 @@ class Psi4w():
 
     @property
     def get_name(self):
+        """Return name.
+
+        Returns
+        -------
+        str
+            The string Psi4.
+        """
         return 'Psi4'
 
 
     @property
     def psi4_version(self):
+        """Return the installed Psi4 version.
+
+        Returns
+        -------
+        str
+            Psi4's package version.
+        """
         return psi4.__version__
 
 
     def _init_psi4(self, *args, output=None):
 
         # Avoiding errors on Fugaku and in mpi4py
+        """Configure scratch data and prepare the Psi4 molecule for a calculation.
+
+        Parameters
+        ----------
+        *args : tuple
+            Forwarded to ``self._mol2psi4``.
+        output : str or None
+            Output suffix or filename used for the Psi4 calculation. Default is
+            ``None``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule after the operation.
+        """
         if LooseVersion(psi4.__version__) >= LooseVersion('1.4'):
             qcengine.config.get_global = _override_get_global
 
@@ -145,6 +203,7 @@ class Psi4w():
         return pmol
 
     def _fin_psi4(self):
+        """Finalize Psi4 output and clean calculation state."""
         psi4.core.clean()
         psi4.core.clean_options()
         if LooseVersion(psi4.__version__) >= LooseVersion('1.4'):
@@ -160,13 +219,18 @@ class Psi4w():
 
 
     def _mol2psi4(self, *args):
-        """
-        Psi4w._mol2psi4
+        """Convert RDkit Mol object to Psi4 Mol object.
 
-        Convert RDkit Mol object to Psi4 Mol object
+        Parameters
+        ----------
+        *args : tuple
+            Optional extra geometry directives passed to the Psi4 molecule
+            constructor.
 
-        Returns:
-            Psi4 Mol object
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule after the operation.
         """
 
         geom = '%i   %i\n' % (self.charge, self.multiplicity)
@@ -185,6 +249,7 @@ class Psi4w():
 
 
     def _basis_set_construction(self):
+        """Register the basis-set definition used by Psi4."""
         basis = self.basis.replace('(', '_').replace(')', '_').replace(',', '_').replace('+', 'p').replace('*', 's')
         bs = 'assign %s\n' % basis
 
@@ -196,16 +261,21 @@ class Psi4w():
 
 
     def energy(self, wfn=True, **kwargs):
-        """
-        Psi4w.energy
+        """Run a single-point energy calculation.
 
         Single point energy calculation by Psi4
 
-        Optional args:
-            wfn: Store the wfn object of Psi4 (boolean)
+        Parameters
+        ----------
+        wfn : bool
+            Store the wfn object of Psi4. Default is ``True``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Returns:
-            energy (float, kJ/mol)
+        Returns
+        -------
+        float
+            Energy in kJ/mol.
         """
 
         pmol = self._init_psi4(output='./%s_psi4.log' % self.name)
@@ -231,20 +301,41 @@ class Psi4w():
 
 
     def optimize(self, wfn=True, freeze=[], ignore_conv_error=False, opt_type='min', geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO', dynamic_level=1, **kwargs):
-        """
-        Psi4w.optimize
+        """Optimize the conformer geometry in Psi4.
 
         Structure optimization calculation by Psi4
 
-        Optional args:
-            wfn: Return the wfn object of Psi4 (boolean)
-            freeze: Specify bond length, bond angle, or dihedral angles between atoms to be frozen
-            ignore_conv_error: If optimization has an convergence error,
-                                False: return np.nan, True: return energy without converging (boolean)
+        Parameters
+        ----------
+        wfn : bool
+            Return the wfn object of Psi4. Default is ``True``.
+        freeze : sequence
+            Geometric constraints applied during optimization. Default is
+            ``[]``.
+        ignore_conv_error : bool
+            Choose whether to use available geometry information after a
+            convergence error. Default is ``False``.
+        opt_type : str
+            Psi4 geometry optimization type. Default is ``'min'``.
+        geom_iter : int
+            Maximum geometry optimization iterations. Default is ``50``.
+        geom_conv : str
+            Geometry convergence criterion passed to the wrapper. Default is
+            ``'QCHEM'``.
+        geom_algorithm : str
+            Optimization step algorithm passed to the quantum chemistry
+            wrapper. Default is ``'RFO'``.
+        dynamic_level : int
+            Dynamic optimization control passed to Psi4. Default is ``1``.
+        **kwargs : dict
+            Forwarded to ``psi4.optimize``.
 
-        Returns:
-            energy (float, kJ/mol)
-            coord (ndarray(float), angstrom)
+        Returns
+        -------
+        energy : float
+            Final energy in kJ/mol.
+        coord : numpy.ndarray
+            Final Cartesian coordinates in angstroms.
         """
 
         pmol = self._init_psi4(output='./%s_psi4_opt.log' % self.name)
@@ -329,24 +420,39 @@ class Psi4w():
 
 
     def scan(self, atoms, values=[], opt=True, ignore_conv_error=False, geom_iter=50, geom_conv='QCHEM', geom_algorithm='RFO', dynamic_level=0, **kwargs):
-        """
-        Psi4w.scan
+        """Evaluate a coordinate scan with optional geometry optimization.
 
         Scanning potential energy surface by Psi4
 
-        Args:
-            atoms: Array of index number of atoms in a scanning bond length, bond angle, or dihedral angle (list(int))
+        Parameters
+        ----------
+        atoms : sequence of int
+            Atoms defining the scanned coordinate.
+        values : sequence of float
+            Target values supplied to the scan constraints. Default is ``[]``.
+        opt : bool
+            Perform optimization. Default is ``True``.
+        ignore_conv_error : bool
+            If optimization has an convergence error,. Default is ``False``.
+        geom_iter : int
+            Maximum geometry optimization iterations. Default is ``50``.
+        geom_conv : str
+            Geometry convergence criterion passed to the wrapper. Default is
+            ``'QCHEM'``.
+        geom_algorithm : str
+            Optimization step algorithm passed to the quantum chemistry
+            wrapper. Default is ``'RFO'``.
+        dynamic_level : int
+            Dynamic optimization control passed to Psi4. Default is ``0``.
+        **kwargs : dict
+            Forwarded to ``psi4.optimize``, ``psi4.energy``.
 
-        Optional args:
-            values: Array of bond length (angstrom), bond angle (degree), or dihedral angle (degree) values
-                    to be calculated potential energies (list(float))
-            opt: Perform optimization (boolean)
-            ignore_conv_error: If optimization has an convergence error,
-                                False: return np.nan, True: return energy without converging (boolean)
-
-        Returns:
-            energy (ndarray(float), kJ/mol)
-            coord (ndarray(float), angstrom)
+        Returns
+        -------
+        energies : numpy.ndarray
+            Energies in kJ/mol for the scan points.
+        coordinates : numpy.ndarray
+            Cartesian coordinates in angstroms for those points.
         """
         energies = np.array([])
         coords = []
@@ -451,16 +557,21 @@ class Psi4w():
 
 
     def force(self, wfn=True, **kwargs):
-        """
-        Psi4w.force
+        """Compute the Cartesian energy gradient in Psi4.
 
         Force calculation by Psi4
 
-        Optional args:
-            wfn: Return the wfn object of Psi4 (boolean)
+        Parameters
+        ----------
+        wfn : bool
+            Return the wfn object of Psi4. Default is ``True``.
+        **kwargs : dict
+            Forwarded to ``psi4.gradient``.
 
-        Returns:
-            force (float, kJ/(mol angstrom))
+        Returns
+        -------
+        numpy.ndarray
+            Gradient in kJ/(mol Å).
         """
 
         pmol = self._init_psi4(output='./%s_psi4_force.log' % self.name)
@@ -491,16 +602,21 @@ class Psi4w():
 
 
     def frequency(self, wfn=True, **kwargs):
-        """
-        Psi4w.frequency
+        """Run a vibrational frequency analysis in Psi4.
 
         Frequency calculation by Psi4
 
-        Optional args:
-            wfn: Return the wfn object of Psi4 (boolean)
+        Parameters
+        ----------
+        wfn : bool
+            Return the wfn object of Psi4. Default is ``True``.
+        **kwargs : dict
+            Forwarded to ``psi4.frequency``.
 
-        Returns:
-            energy (float, kJ/mol)
+        Returns
+        -------
+        float
+            Energy returned by the frequency calculation in kJ/mol.
         """
 
         pmol = self._init_psi4(output='./%s_psi4_freq.log' % self.name)
@@ -531,16 +647,21 @@ class Psi4w():
 
 
     def hessian(self, wfn=True, **kwargs):
-        """
-        Psi4w.hessian
+        """Compute the Cartesian energy Hessian in Psi4.
 
         Hessian calculation by Psi4
 
-        Optional args:
-            wfn: Return the wfn object of Psi4 (boolean)
+        Parameters
+        ----------
+        wfn : bool
+            Return the wfn object of Psi4. Default is ``True``.
+        **kwargs : dict
+            Forwarded to ``psi4.hessian``.
 
-        Returns:
-            hessian (float, kJ/(mol angstrom**2))
+        Returns
+        -------
+        numpy.ndarray
+            Hessian in kJ/(mol Å²).
         """
 
         pmol = self._init_psi4(output='./%s_psi4_hessian.log' % self.name)
@@ -571,22 +692,33 @@ class Psi4w():
 
 
     def tddft(self, n_state=6, p_state=None, triplet='NONE', tda=False, tdscf_maxiter=60, **kwargs):
-        """
-        Psi4w.tddft
+        """Calculate excited states with Psi4's time-dependent SCF solver.
 
         TD-DFT calculation by Psi4
 
-        Optional args:
-            wfn: Store the wfn object of Psi4 (boolean)
-            n_state: Number of states (int). If n_state < 0, all excitation states are calculated.
-            p_state: Number of states, which is determined by [Num. of all excitation states] * p_state (float, 0.0 < p_state <= 1.0).
-                     p_state is given priority over n_state.
-            triplet: NONE, ALSO, or ONLY
-            tda: Run with Tamm-Dancoff approximation (TDA), uses random-phase approximation (RPA) when false (boolean)
-            tdscf_maxiter: Maximum number of TDSCF solver iterations (int)
+        Parameters
+        ----------
+        n_state : int
+            Number of states (int). If n_state < 0, all excitation states are
+            calculated. Default is ``6``.
+        p_state : int or None
+            State-count setting supplied before constructing the solver
+            options. Default is ``None``.
+        triplet : str
+            NONE, ALSO, or ONLY. Default is ``'NONE'``.
+        tda : bool
+            Run with Tamm-Dancoff approximation (TDA), uses random-phase
+            approximation (RPA) when false. Default is ``False``.
+        tdscf_maxiter : int
+            Maximum number of TDSCF solver iterations. Default is ``60``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Returns:
-            TD-DFT result
+        Returns
+        -------
+        list
+            Excitation records returned by the solver, or an empty list on the
+            handled failure path.
         """
         if LooseVersion(psi4.__version__) < LooseVersion('1.3.100'):
             utils.radon_print('TD-DFT calclation is not implemented in Psi4 of this version (%s).' % str(psi4.__version__), level=3)
@@ -636,13 +768,19 @@ class Psi4w():
 
 
     def resp(self, **kwargs):
-        """
-        Psi4w.resp
+        """Fit RESP charges to the molecular electrostatic potential.
 
         RESP charge calculation by Psi4
 
-        Returns:
-            RESP charge (float, array)
+        Parameters
+        ----------
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        numpy.ndarray
+            RESP charges in atom order, in elementary charge units.
         """
 
         def _new_esp_solve(A, B):
@@ -773,16 +911,21 @@ class Psi4w():
 
 
     def mulliken_charge(self, recalc=False, **kwargs):
-        """
-        Psi4w.mulliken_charge
+        """Obtain Mulliken atomic charges from the wavefunction.
 
         Mulliken charge calculation by Psi4
 
-        Optional args:
-            recalc: Recalculation of wavefunction (boolean)
+        Parameters
+        ----------
+        recalc : bool
+            Recalculation of wavefunction. Default is ``False``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Returns:
-            Mulliken charge (float, ndarray)
+        Returns
+        -------
+        numpy.ndarray
+            Atomic charges in elementary charge units.
         """
 
         if self.wfn is None or recalc:
@@ -800,16 +943,21 @@ class Psi4w():
 
 
     def lowdin_charge(self, recalc=False, **kwargs):
-        """
-        psi4w.lowdin_charge
+        """Obtain Löwdin atomic charges from the wavefunction.
 
         Lowdin charge calculation by Psi4
 
-        Optional args:
-            recalc: Recalculation of wavefunction (boolean)
+        Parameters
+        ----------
+        recalc : bool
+            Recalculation of wavefunction. Default is ``False``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Returns:
-            Lowdin charge (float, ndarray)
+        Returns
+        -------
+        numpy.ndarray
+            Atomic charges in elementary charge units.
         """
 
         if self.wfn is None or recalc:
@@ -827,18 +975,23 @@ class Psi4w():
 
 
     def polar(self, eps=1e-4, mp=0, **kwargs):
-        """
-        psi4w.polar
+        """Estimate the polarizability tensor by finite differences.
 
         Computation of dipole polarizability by finite field
 
-        Optional args:
-            eps: Epsilon of finite field
-            mp: Number of multiprocessing
+        Parameters
+        ----------
+        eps : float
+            Epsilon of finite field. Default is ``0.0001``.
+        mp : int or None
+            Number of multiprocessing. Default is ``0``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Return:
-            Dipole polarizability (float, angstrom^3)
-            Polarizability tensor (ndarray, angstrom^3)
+        Returns
+        -------
+        tuple
+            In order: ``alpha``, ``d_mu``.
         """
         self.error_flag = False
 
@@ -944,19 +1097,28 @@ class Psi4w():
 
 
     def cc2_polar(self, omega=[], unit='nm', method='cc2', **kwargs):
-        """
-        psi4w.cc2_polar
+        """Calculate frequency-dependent polarizability through the CC2 response
+        path.
 
         Computation of dipole polarizability by coupled cluster linear response calculation
 
-        Optional args:
-            omega: Computation of dynamic polarizability at the wave lengths (float, list)
-            unit: Unit of omega (str; nm, au, ev, or hz)
-            method: Coupled cluster method (cc2 | ccsd)
-            cache_level: 
+        Parameters
+        ----------
+        omega : float
+            Computation of dynamic polarizability at the wave lengths (float,
+            list). Default is ``[]``.
+        unit : str
+            Unit of omega (str; nm, au, ev, or hz). Default is ``'nm'``.
+        method : str
+            Coupled cluster method (cc2 | ccsd). Default is ``'cc2'``.
+        **kwargs : dict
+            Forwarded to ``psi4.properties``.
 
-        Returns:
-            Static or dynamic dipole polarizability (ndarray, angstrom^3)
+        Returns
+        -------
+        numpy.ndarray or list
+            Frequency-dependent polarizability values, or a one-element NaN
+            list on the handled failure path.
         """
             
         pmol = self._init_psi4(output='./%s_psi4_cc2polar.log' % self.name)
@@ -1015,13 +1177,19 @@ class Psi4w():
 
 
     def cphf_polar(self, **kwargs):
-        """
-        psi4w.cphf_polar
+        """Calculate static polarizability using Psi4 response theory.
 
         Computation of dipole polarizability by linear response CPHF/CPKS calculation
 
-        Returns:
-            Static dipole polarizability (ndarray, angstrom^3)
+        Parameters
+        ----------
+        **kwargs : dict
+            Forwarded to ``psi4.properties``.
+
+        Returns
+        -------
+        tuple
+            In order: ``alpha``, ``tensor``.
         """            
         pmol = self._init_psi4(output='./%s_psi4_cphfpolar.log' % self.name)
 
@@ -1057,18 +1225,23 @@ class Psi4w():
 
     # Experimental
     def cphf_hyperpolar(self, eps=1e-4, mp=0, **kwargs):
-        """
-        psi4w.polar
+        """Estimate first hyperpolarizability from field-dependent polarizability.
 
         Computation of first dipole hyperpolarizability by finite field and CPHF/CPKS hybrid
 
-        Optional args:
-            eps: Epsilon of finite field
-            mp: Number of multiprocessing
+        Parameters
+        ----------
+        eps : float
+            Epsilon of finite field. Default is ``0.0001``.
+        mp : int or None
+            Number of multiprocessing. Default is ``0``.
+        **kwargs : dict
+            Forwarded to ``psi4.energy``.
 
-        Return:
-            First dipole hyperpolarizability (float, a.u.)
-            First hyperpolarizability tensor (ndarray, a.u.)
+        Returns
+        -------
+        tuple
+            In order: ``beta``, ``tensor``.
         """
         self.error_flag = False
         pmol = self._init_psi4('symmetry c1')
@@ -1196,11 +1369,12 @@ class Psi4w():
 
     @property
     def homo(self):
-        """
-        Psi4w.homo
+        """Read the highest occupied orbital energy.
 
-        Returns:
-            HOMO (float, eV)
+        Returns
+        -------
+        float
+            Orbital energy in eV, or NaN for the handled unavailable case.
         """
         if self.wfn is None: return np.nan
         else: return self.wfn.epsilon_a_subset('AO', 'ALL').np[self.wfn.nalpha() - 1] * const.au2ev # Hartree -> eV
@@ -1208,11 +1382,13 @@ class Psi4w():
 
     @property
     def lumo(self):
-        """
-        Psi4w.lumo
+        """Read the lowest unoccupied orbital energy.
 
-        Returns:
-            LUMO (float, eV)
+        Returns
+        -------
+        float
+            Lowest unoccupied orbital energy in eV, or NaN if no wavefunction
+            is stored.
         """
         if self.wfn is None: return np.nan
         return self.wfn.epsilon_a_subset('AO', 'ALL').np[self.wfn.nalpha()] * const.au2ev # Hartree -> eV
@@ -1220,11 +1396,13 @@ class Psi4w():
 
     @property
     def dipole(self):
-        """
-        Psi4w.dipole
+        """Read the Cartesian dipole moment.
 
-        Returns:
-            dipole vector (float, ndarray, debye)
+        Returns
+        -------
+        numpy.ndarray or float
+            Three Cartesian components in debye, or NaN if no wavefunction is
+            stored.
         """
         if self.wfn is None: return np.nan
         psi4.oeprop(self.wfn, 'DIPOLE')
@@ -1241,11 +1419,13 @@ class Psi4w():
 
     @property
     def quadrupole(self):
-        """
-        Psi4w.quadrupole
+        """Read the quadrupole moment components.
 
-        Returns:
-            quadrupole xx, yy, zz, xy, xz, yz (float, ndarray, debye ang)
+        Returns
+        -------
+        numpy.ndarray or float
+            Quadrupole components if a wavefunction is available, or NaN
+            otherwise.
         """
         if self.wfn is None: return np.nan
         psi4.oeprop(self.wfn, 'QUADRUPOLE')
@@ -1265,11 +1445,17 @@ class Psi4w():
 
     @property
     def wiberg_bond_index(self):
-        """
-        Psi4w.wiberg_bond_index
+        """Print the wavefunction's Wiberg bond-index matrix.
 
-        Returns:
-            wiberg bond index (float, ndarray)
+        Returns
+        -------
+        float
+            NaN if no wavefunction is stored.
+
+        Notes
+        -----
+        With an available wavefunction, the method prints the matrix and
+        returns None.
         """
         if self.wfn is None: return np.nan
         psi4.oeprop(self.wfn, 'WIBERG_LOWDIN_INDICES')
@@ -1278,11 +1464,17 @@ class Psi4w():
 
     @property
     def mayer_bond_index(self):
-        """
-        Psi4w.mayer_bond_index
+        """Print the wavefunction's Mayer bond-index matrix.
 
-        Returns:
-            mayer bond index (float, ndarray)
+        Returns
+        -------
+        float
+            NaN if no wavefunction is stored.
+
+        Notes
+        -----
+        With an available wavefunction, the method prints the matrix and
+        returns None.
         """
         if self.wfn is None: return np.nan
         psi4.oeprop(self.wfn, 'MAYER_INDICES')
@@ -1291,11 +1483,12 @@ class Psi4w():
 
     @property
     def natural_orbital_occ(self):
-        """
-        Psi4w.mayer_bond_index
+        """Return the computed natural-orbital occupations.
 
-        Returns:
-            mayer bond index (float, ndarray)
+        Returns
+        -------
+        numpy.ndarray
+            Occupation numbers in the order returned by Psi4.
         """
         if self.wfn is None: return np.nan
         psi4.oeprop(self.wfn, 'NO_OCCUPATIONS')
@@ -1305,159 +1498,185 @@ class Psi4w():
 
     @property
     def total_energy(self):
-        """
-        Psi4w.total_energy
+        """Read the stored DFT total energy from Psi4.
 
-        Returns:
-            DFT total energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('DFT TOTAL ENERGY'))
 
 
     @property
     def scf_energy(self):
-        """
-        Psi4w.scf_energy
+        """Read the stored SCF total energy from Psi4.
 
-        Returns:
-            DFT scf energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('SCF TOTAL ENERGY'))
 
 
     @property
     def xc_energy(self):
-        """
-        Psi4w.xc_energy
+        """Read the stored exchange-correlation energy from Psi4.
 
-        Returns:
-            DFT xc energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('DFT XC ENERGY'))
         
 
     @property
     def dispersion_energy(self):
-        """
-        Psi4w.dispersion_energy
+        """Read the stored dispersion correction energy from Psi4.
 
-        Returns:
-            Dispersion correction energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('DISPERSION CORRECTION ENERGY'))
         
 
     @property
     def dh_energy(self):
-        """
-        Psi4w.dh_energy
+        """Read the stored double-hybrid correction energy from Psi4.
 
-        Returns:
-            Double hybrid correction energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('DOUBLE-HYBRID CORRECTION ENERGY'))
         
 
     @property
     def NN_energy(self):
-        """
-        Psi4w.NN_energy
+        """Read the stored nuclear repulsion energy from Psi4.
 
-        Returns:
-            Nuclear repulsion energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('NUCLEAR REPULSION ENERGY'))
         
 
     @property
     def e1_energy(self):
-        """
-        Psi4w.e1_energy
+        """Read the stored one-electron energy from Psi4.
 
-        Returns:
-            One-electron energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('ONE-ELECTRON ENERGY'))
         
 
     @property
     def e2_energy(self):
-        """
-        Psi4w.e2_energy
+        """Read the stored two-electron energy from Psi4.
 
-        Returns:
-            Two-electron energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('TWO-ELECTRON ENERGY'))
         
 
     @property
     def cc2_energy(self):
-        """
-        Psi4w.cc2_energy
+        """Read the stored CC2 total energy from Psi4.
 
-        Returns:
-            CC2 total energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CC2 TOTAL ENERGY'))
         
 
     @property
     def cc2_corr_energy(self):
-        """
-        Psi4w.cc2_corr_energy
+        """Read the stored CC2 correlation energy from Psi4.
 
-        Returns:
-            CC2 correlation energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CC2 CORRELATION ENERGY'))
         
 
     @property
     def ccsd_energy(self):
-        """
-        Psi4w.ccsd_energy
+        """Read the stored CCSD total energy from Psi4.
 
-        Returns:
-            CCSD total energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CCSD TOTAL ENERGY'))
         
 
     @property
     def ccsd_corr_energy(self):
-        """
-        Psi4w.ccsd_corr_energy
+        """Read the stored CCSD correlation energy from Psi4.
 
-        Returns:
-            CCSD correlation energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CCSD CORRELATION ENERGY'))
         
 
     @property
     def ccsd_t_energy(self):
-        """
-        Psi4w.ccsd_t_energy
+        """Read the stored CCSD(T) total energy from Psi4.
 
-        Returns:
-            CCSD(T) total energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CCSD(T) TOTAL ENERGY'))
         
 
     @property
     def ccsd_t_corr_energy(self):
-        """
-        Psi4w.ccsd_t_corr_energy
+        """Read the stored CCSD(T) correlation energy from Psi4.
 
-        Returns:
-            CCSD(T) correlation energy (float)
+        Returns
+        -------
+        float
+            Energy in hartree.
         """
         return float(psi4.variable('CCSD(T) CORRELATION ENERGY'))
         
 
 def _polar_mp_worker(args):
+    """Process a polar task in a worker process.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``eps``, ``ax``, ``psi4obj``, ``c``.
+
+    Returns
+    -------
+    tuple
+        In order: ``dipole``, ``error_flag``.
+    """
     eps, ax, psi4obj, c = args
     utils.restore_const(c)
     
@@ -1505,6 +1724,18 @@ def _polar_mp_worker(args):
 
 
 def _cphf_hyperpolar_mp_worker(args):
+    """Process a cphf hyperpolar task in a worker process.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``eps``, ``ax``, ``psi4obj``, ``c``.
+
+    Returns
+    -------
+    tuple
+        In order: ``alpha``, ``error_flag``.
+    """
     eps, ax, psi4obj, c = args
     utils.restore_const(c)
 
@@ -1554,6 +1785,18 @@ def _cphf_hyperpolar_mp_worker(args):
 from typing import Any, Dict, Optional, Union
 _global_values = None
 def _override_get_global(key: Optional[str] = None) -> Union[str, Dict[str, Any]]:
+    """Return the QCEngine global configuration or a selected entry.
+
+    Parameters
+    ----------
+    key : str or None
+        Configuration entry to look up. Default is ``None``.
+
+    Returns
+    -------
+    dict or object
+        Configuration copy when no key is supplied, or that key's stored value.
+    """
     import psutil
     import getpass
     import cpuinfo

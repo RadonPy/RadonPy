@@ -6,6 +6,9 @@
 # ff.descriptor module
 # ******************************************************************************
 
+"""Represent force-field parameter distributions with statistical and kernel
+descriptors.
+"""
 import numpy as np
 import pandas as pd
 from scipy.stats import skew, kurtosis
@@ -26,8 +29,47 @@ __version__ = '1.0b2'
 
 
 class FF_descriptor():
+    """Configure descriptors for force-field parameter distributions.
+
+    Parameters
+    ----------
+    ff : object
+        Force-field object with parameter tables and molecule assignment
+        support.
+    charge_max : float
+        Upper charge value used to set the scaling range. Default is ``1.0``.
+    charge_min : float
+        Lower charge value used to set the scaling range. Default is ``-1.0``.
+    polar : bool
+        Include the polar term derived from the absolute difference in partial
+        atomic charges across a bond. Default is ``True``.
+    polar_max : float
+        Upper bound for polar-term scaling. Default is ``2.0``.
+    deuterium : bool
+        Include the deuterium mass among the evaluation centers. Default is
+        ``False``.
+    si : bool
+        Include the silicon mass among the evaluation centers. Default is
+        ``False``.
+    stats : sequence of str
+        Statistics to emit per parameter. Supported names include mean, var,
+        std, sd, skew, skewness, kurt, kurtosis, max, min, and moment_N.
+        Default is ``['mean', 'std', 'max', 'min']``.
+    df : bool
+        Format parallel descriptor results as pandas DataFrames when true.
+        Default is ``True``.
+    **kwargs : dict
+        Read nk (20), s (None), s_mass (0.05), mu (None), and mu_mass (None)
+        for kernel center and bandwidth settings.
+
+    Notes
+    -----
+    Feature order follows ``get_param_list``. Name methods supply labels in the
+    order used by the batch wrappers.
+    """
     def __init__(self, ff, charge_max=1.0, charge_min=-1.0, polar=True, polar_max=2.0, deuterium=False, si=False,
                 stats=['mean', 'std', 'max', 'min'], df=True, **kwargs):
+        """Initialize FF_descriptor. See the class docstring for parameters."""
         ignore_pt = ['hw', 'n4', 'nx', 'ny', 'nz', 'n+']
         self.ff = ff
         self.polar = polar
@@ -94,6 +136,14 @@ class FF_descriptor():
 
     def _setup(self):
         # Setting sigma
+        """Resolve kernel bandwidths and centers from the current configuration.
+
+        Returns
+        -------
+        tuple
+            Non-mass bandwidths, mass bandwidth, non-mass centers, and mass
+            centers, in that order.
+        """
         if self.s is None:
             if self.polar:
                 s = np.array([1/self.nk/np.sqrt(2)]*9)
@@ -130,6 +180,34 @@ class FF_descriptor():
 
 
     def get_param_list(self, mol, ignoreH=False):
+        """Extract force-field parameters from atoms, bonds, angles, and
+        dihedrals.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule with force-field atom and bond properties, and assigned
+            angle and torsion records.
+        ignoreH : bool
+            Exclude hydrogen-containing contributions when true. Default is
+            ``False``.
+
+        Returns
+        -------
+        tuple of numpy.ndarray
+            One one-dimensional array per feature, in order: mass, charge,
+            Lennard-Jones epsilon and sigma, bond force constant and length,
+            optional polar contribution (the absolute difference in partial
+            atomic charges across a bond), angle force constant and angle, and
+            torsion force constant. The tuple contains ten arrays with polar
+            enabled and nine otherwise.
+
+        Notes
+        -----
+        Hydrogen filtering applies to atoms and bonded terms.
+        For each dihedral, the largest force constant is selected
+        from its Fourier terms, regardless of the multiplicity.
+        """
         mass = []
         charge = []
         sigma = []
@@ -180,41 +258,124 @@ class FF_descriptor():
 
     def get_param_mp(self, smiles, mp=None, cyclic=10, ignoreH=False):
 
+        """Build a NaN-padded parameter tensor for a batch of SMILES.
+
+        Parameters
+        ----------
+        smiles : sequence of str
+            SMILES strings submitted to the parameter extraction workers.
+        mp : int or None
+            Number of worker processes. Default is ``None``.
+        cyclic : int
+            Repeat-unit count given to the cyclic oligomer builder. Default is
+            ``10``.
+        ignoreH : bool, default=False
+            Exclude hydrogen atoms and bonded terms involving
+            hydrogen atoms from the extracted parameters.
+
+        Returns
+        -------
+        parameters : numpy.ndarray
+            Min-max-scaled force-field parameters with shape
+            (n_successful, n_features, max_terms).
+            The number of feature channels is ten when polar
+            is enabled and nine otherwise. Shorter parameter
+            sequences are padded with NaN.
+
+        failed_smiles : numpy.ndarray
+            Input SMILES corresponding to all-NaN parameter
+            arrays removed from the output.
+
+        Notes
+        -----
+        Uses spawned worker processes and preserves input
+        order among successful molecules. An empty input
+        returns an array of shape (0, n_features, 0) and
+        an empty array of failed SMILES.
+        """
+        smiles = list(smiles)
+        n_features = 10 if self.polar else 9
+
+        # Handle an empty input batch
+        if not smiles:
+            return (
+                np.empty((0, n_features, 0), dtype=float),
+                np.array([], dtype=str)
+            )
+
         if mp is None:
             mp = utils.cpu_count()
 
         c = utils.picklable_const()
-        args = [[smi, cyclic, self, c] for smi in smiles]
 
-        with confu.ProcessPoolExecutor(max_workers=mp, mp_context=MP.get_context('spawn')) as executor:
-            results = executor.map(get_param_mp_wrapper, args)
+        args = [
+            [smi, cyclic, ignoreH, self, c]
+            for smi in smiles
+        ]
+
+        with confu.ProcessPoolExecutor(
+            max_workers=mp,
+            mp_context=MP.get_context('spawn')
+        ) as executor:
+            results = list(
+                executor.map(get_param_mp_wrapper, args)
+            )
 
         # NaN padding for ff parameter dataset
-        vp = max(list(map(len, [x[0] for x in results[:]])))
-        bp = max(list(map(len, [x[4] for x in results[:]])))
-        if self.polar:
-            ap = max(list(map(len, [x[7] for x in results[:]])))
-            dp = max(list(map(len, [x[9] for x in results[:]])))
-        else:
-            ap = max(list(map(len, [x[6] for x in results[:]])))
-            dp = max(list(map(len, [x[8] for x in results[:]])))
-        p_len = max([vp, bp, ap, dp])
-        p_list = np.array(list(map(lambda x: x + [np.nan]*(p_len-len(x)), sum(results, []))))
-        if self.polar:
-            p_list = p_list.reshape(len(results), 10, p_len)
-        else:
-            p_list = p_list.reshape(len(results), 9, p_len)
+        p_len = max(
+            1,
+            max(len(values)
+                for row in results
+                for values in row)
+        )
 
-        # Remove all NaN mol (fail to assign)
-        smiles = np.array(smiles)
-        smi_list = smiles[np.where(np.all(np.all(np.isnan(p_list), axis=2), axis=1))]
-        p_list = np.delete(p_list, np.where(np.all(np.all(np.isnan(p_list), axis=2), axis=1)), axis=0)
+        p_list = np.full(
+            (len(results), n_features, p_len),
+            np.nan,
+            dtype=float
+        )
+
+        for i, row in enumerate(results):
+            for j, values in enumerate(row):
+                p_list[i, j, :len(values)] = values
+
+        # Remove all-NaN molecules
+        failed = np.isnan(p_list).all(axis=(1, 2))
+
+        smi_list = np.asarray(smiles)[failed]
+        p_list = p_list[~failed]
 
         return p_list, smi_list
 
 
     def ff_summary_statistics(self, mols, ratio=None, ignoreH=False):
 
+        """Calculate per-parameter distribution statistics for molecules or a
+        mixture.
+
+        Parameters
+        ----------
+        mols : rdkit.Chem.Mol or sequence of rdkit.Chem.Mol
+            Parameterized molecule or mixture components.
+        ratio : array_like or None
+            One weight per component. None assigns equal input weights. Default
+            is ``None``.
+        ignoreH : bool
+            Exclude hydrogen-containing contributions when true. Default is
+            ``False``.
+
+        Returns
+        -------
+        numpy.ndarray
+            One-dimensional vector in feature-major and statistic-minor order.
+            See ``ffss_desc_names`` for labels.
+
+        Notes
+        -----
+        Weights are assigned to each term and normalized separately for atoms,
+        bonds, angles, and torsions. The variance uses the implemented n/(n−1)
+        correction. SciPy skew and kurtosis are unweighted.
+        """
         if type(mols) is Chem.Mol:
             mols = [mols]
 
@@ -302,6 +463,32 @@ class FF_descriptor():
 
     def ffss_mp(self, smiles, ratio=None, mp=None, cyclic=10, ignoreH=False):
 
+        """Compute force-field summary descriptors for a batch of SMILES.
+
+        Parameters
+        ----------
+        smiles : sequence or pandas.Series
+            SMILES strings, or nested SMILES sequences for mixtures.
+        ratio : array_like or None
+            One composition vector per input entry. None selects the worker's
+            default composition.
+        mp : int or None
+            Number of spawned workers. None uses the available CPU count.
+            Default is ``None``.
+        cyclic : int
+            Repeat-unit count given to the cyclic oligomer builder. Default is
+            ``10``.
+        ignoreH : bool
+            Exclude hydrogen-containing contributions when true. Default is
+            ``False``.
+
+        Returns
+        -------
+        pandas.DataFrame or iterator
+            If df was enabled, a table with ``ffss_desc_names`` columns and the
+            input Series index when present. Otherwise, an iterator over worker
+            results.
+        """
         if ratio is None:
             ratio = np.array([None]*len(smiles))
         if mp is None:
@@ -324,6 +511,13 @@ class FF_descriptor():
 
 
     def ffss_desc_names(self):
+        """Return names in feature-major and statistic-minor order.
+
+        Returns
+        -------
+        list of str
+            One name per configured parameter and statistic.
+        """
         desc_names = []
         if self.polar:
             param_list = ['mass', 'charge', 'epsilon', 'sigma', 'k_bond', 'r0', 'polar', 'k_angle', 'theta0', 'k_dih']
@@ -338,6 +532,47 @@ class FF_descriptor():
 
 
     def ff_kernel_mean(self, mols, ratio=None, nk=None, kernel=None, s=None, s_mass=None, mu=None, mu_mass=None, ignoreH=False):
+        """Compute kernel means of scaled force-field parameter distributions.
+
+        Parameters
+        ----------
+        mols : rdkit.Chem.Mol or sequence of rdkit.Chem.Mol
+            Parameterized molecule or mixture components.
+        ratio : array_like or None
+            Composition weights, normalized within each kind of interaction.
+            Default is ``None``.
+        nk : int or None
+            Number of evaluation centers per non-mass feature. None retains the
+            configured count. Default is ``None``.
+        kernel : callable or None
+            Kernel evaluated at each scaled center. None uses Gaussian. Default
+            is ``None``.
+        s : float, list or None
+            Bandwidth override for the non-mass features. Default is ``None``.
+        s_mass : float or list or None
+            Bandwidth override for mass. Default is ``None``.
+        mu : sequence or None
+            Centers for the non-mass features in scaled coordinates. Default is
+            ``None``.
+        mu_mass : array_like or None
+            Centers for the mass feature in scaled coordinates. Default is
+            ``None``.
+        ignoreH : bool
+            Exclude hydrogen-containing contributions when true. Default is
+            ``False``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Concatenated kernel means in parameter order. Mass contributes one
+            entry per configured mass center and each other feature contributes
+            one entry per assigned center.
+
+        Notes
+        -----
+        Integer nk and supported bandwidth or center overrides update the
+        descriptor instance for later calls.
+        """
         setup_flag = False
         if kernel is None:
             kernel = self.Gaussian
@@ -445,6 +680,47 @@ class FF_descriptor():
     def ffkm_mp(self, smiles, ratio=None, mp=None, nk=None, kernel=None,
                 s=None, s_mass=None, cyclic=10, mu=None, mu_mass=None, ignoreH=False):
 
+        """Compute kernel-mean force-field descriptors for a batch of SMILES.
+
+        Parameters
+        ----------
+        smiles : sequence or pandas.Series
+            SMILES strings, or nested SMILES sequences for mixtures.
+        ratio : array_like or None
+            One composition vector per input entry. None selects the worker's
+            default composition.
+        mp : int or None
+            Number of spawned workers. None uses the available CPU count.
+            Default is ``None``.
+        nk : int or None
+            Number of evaluation centers per non-mass feature. None retains the
+            configured count. Default is ``None``.
+        kernel : callable or None
+            Kernel evaluated at each scaled center. None uses Gaussian. Default
+            is ``None``.
+        s : float, list or None
+            Bandwidth override for the non-mass features. Default is ``None``.
+        s_mass : float or list or None
+            Bandwidth override for mass. Default is ``None``.
+        cyclic : int
+            Repeat-unit count given to the cyclic oligomer builder. Default is
+            ``10``.
+        mu : sequence or None
+            Centers for the non-mass features in scaled coordinates. Default is
+            ``None``.
+        mu_mass : array_like or None
+            Centers for the mass feature in scaled coordinates. Default is
+            ``None``.
+        ignoreH : bool
+            Exclude hydrogen-containing contributions when true. Default is
+            ``False``.
+
+        Returns
+        -------
+        pandas.DataFrame or iterator
+            DataFrame with ``ffkm_desc_names`` columns if df was enabled.
+            Otherwise, return the iterator from the worker pool.
+        """
         if ratio is None:
             ratio = np.array([None]*len(smiles))
         if mp is None:
@@ -467,6 +743,20 @@ class FF_descriptor():
 
 
     def ffkm_desc_names(self, nk=None):
+        """Return kernel-mean feature names in concatenation order.
+
+        Parameters
+        ----------
+        nk : int or None
+            Number of non-mass centers used in the labels. None uses the
+            configured count. Default is ``None``.
+
+        Returns
+        -------
+        list of str
+            Mass center names followed by indexed names for the remaining
+            feature groups.
+        """
         if nk is None:
             nk = self.nk
 
@@ -492,7 +782,25 @@ class FF_descriptor():
 
 
     class min_max_scale():
+        """Store the endpoints and scale used for affine feature scaling.
+
+        Parameters
+        ----------
+        l : array_like
+            Reference values from which the minimum and maximum are taken.
+        vmax : float
+            Upper output-range setting used when calculating the stored scale.
+            Default is ``1.0``.
+        vmin : float
+            Offset applied to scaled values. Default is ``0.0``.
+
+        Notes
+        -----
+        The stored scale multiplies the input range by (vmax − vmin). The
+        default maps the reference endpoints to 0 and 1.
+        """
         def __init__(self, l, vmax=1.0, vmin=0.0):
+            """Initialize min_max_scale. See the class docstring for parameters."""
             l = np.array(l)
             l_max = np.max(l)
             l_min = np.min(l)
@@ -503,13 +811,59 @@ class FF_descriptor():
             self.vmax = vmax
 
         def scale(self, l):
+            """Apply the stored affine scaling to input values.
+
+            Parameters
+            ----------
+            l : array_like
+                Values to scale.
+
+            Returns
+            -------
+            numpy.ndarray
+                Scaled values with the input shape.
+            """
             return (np.array(l) - self.l_min) / self.s + self.vmin
 
         def unscale(self, l):
+            """Reverse the stored affine scaling.
+
+            Parameters
+            ----------
+            l : array_like
+                Values in scaled coordinates.
+
+            Returns
+            -------
+            numpy.ndarray
+                Unscaled values with the input shape.
+            """
             return (np.array(l) - self.vmin) * self.s + self.l_min
 
 
     def kernel_mean(self, vec, func, centers, weights=None, **kwargs):
+        """Evaluate a kernel at every center and average over observations.
+
+        Parameters
+        ----------
+        vec : numpy.ndarray
+            Observations reshaped to one row.
+        func : callable
+            Kernel accepting broadcast observations and centers.
+        centers : numpy.ndarray
+            Evaluation centers reshaped to one column.
+        weights : array_like or None
+            Observation weights normalized by their sum. None uses the
+            arithmetic mean. Default is ``None``.
+        **kwargs : dict
+            Options forwarded to func. For the built-in kernels, sigma selects
+            the bandwidth.
+
+        Returns
+        -------
+        numpy.ndarray
+            One mean per center.
+        """
         x = vec.reshape([1, -1])
         xm = centers.reshape([-1, 1])
         y = func(x, xm, **kwargs)
@@ -522,23 +876,130 @@ class FF_descriptor():
 
 
     def Gaussian(self, x, xm, **kwargs):
+        """Evaluate an unnormalized Gaussian kernel.
+
+        Parameters
+        ----------
+        x : float, int or numpy.ndarray
+            Observation values supporting elementwise subtraction.
+        xm : float, int or numpy.ndarray
+            Center values with a shape broadcast-compatible with ``x``.
+        **kwargs : dict
+            Keyword ``sigma`` sets the bandwidth. Default is ``0.1``.
+
+        Returns
+        -------
+        numpy.ndarray or numpy.generic
+            Kernel values with the broadcast shape. Scalar inputs yield a NumPy
+            scalar.
+
+        Notes
+        -----
+        Convert sequences to NumPy arrays when passing a sequence for both
+        arguments so the subtraction is elementwise.
+        """
         sigma = kwargs.get('sigma', 0.1)
         return np.exp(-(x - xm)**2/(2*sigma**2))
 
     def Step(self, x, xm, **kwargs):
+        """Evaluate a rectangular step kernel.
+
+        Parameters
+        ----------
+        x : float, int or numpy.ndarray
+            Observation values supporting elementwise subtraction.
+        xm : float, int or numpy.ndarray
+            Center values with a shape broadcast-compatible with ``x``.
+        **kwargs : dict
+            Keyword ``sigma`` sets the bandwidth. Default is ``0.1``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Integer values with the broadcast shape. Each value is 1 when
+            ``-sigma < x - xm <= sigma``, otherwise 0. Scalar inputs yield a
+            zero-dimensional array.
+
+        Notes
+        -----
+        Convert sequences to NumPy arrays when passing a sequence for both
+        arguments so the subtraction is elementwise.
+        """
         sigma = kwargs.get('sigma', 0.1)
-        return np.where(-sigma < (x - xm) <= sigma, 1, 0)
+        diff = x - xm
+        return np.where((-sigma < diff) & (diff <= sigma), 1, 0)
 
     def Cauchy(self, x, xm, **kwargs):
+        """Evaluate a Cauchy density kernel.
+
+        Parameters
+        ----------
+        x : float, int or numpy.ndarray
+            Observation values supporting elementwise subtraction.
+        xm : float, int or numpy.ndarray
+            Center values with a shape broadcast-compatible with ``x``.
+        **kwargs : dict
+            Keyword ``sigma`` sets the bandwidth. Default is ``0.1``.
+
+        Returns
+        -------
+        numpy.ndarray, numpy.generic or float
+            Kernel values with the broadcast shape. Python scalar inputs can
+            yield a Python float.
+
+        Notes
+        -----
+        Convert sequences to NumPy arrays when passing a sequence for both
+        arguments so the subtraction is elementwise.
+        """
         sigma = kwargs.get('sigma', 0.1)
         return sigma/(np.pi*((x-xm)**2 + sigma**2))
 
     def Laplace(self, x, xm, **kwargs):
+        """Evaluate a Laplace density kernel.
+
+        Parameters
+        ----------
+        x : float, int or numpy.ndarray
+            Observation values supporting elementwise subtraction.
+        xm : float, int or numpy.ndarray
+            Center values with a shape broadcast-compatible with ``x``.
+        **kwargs : dict
+            Keyword ``sigma`` sets the bandwidth. Default is ``0.1``.
+
+        Returns
+        -------
+        numpy.ndarray or numpy.generic
+            Kernel values with the broadcast shape. Scalar inputs yield a NumPy
+            scalar.
+
+        Notes
+        -----
+        Convert sequences to NumPy arrays when passing a sequence for both
+        arguments so the subtraction is elementwise.
+        """
         sigma = kwargs.get('sigma', 0.1)
         return np.exp(-np.abs(x - xm)/sigma) / (2*sigma)
 
 
     def reverse_resolution_ffkm(self, desc_name, sigma=1):
+        """Map a kernel descriptor label to the corresponding parameter interval.
+
+        Parameters
+        ----------
+        desc_name : str
+            Feature label from ``ffkm_desc_names``.
+        sigma : float
+            Bandwidth multiplier used in constructing the interval. Default is
+            ``1``.
+
+        Returns
+        -------
+        parameter : str
+            Parameter family corresponding to the descriptor label.
+        interval : tuple of float
+            Lower and upper parameter values for the requested resolution.
+        """
         if self.polar:
             desc_class = {'charge': 0, 'epsilon': 1, 'sigma': 2, 'k_bond': 3, 'r0': 4, 'polar': 5, 'k_angle': 6, 'theta0': 7, 'k_dih': 8}
         else:
@@ -610,6 +1071,29 @@ class FF_descriptor():
 
 
     def mic(self, desc, y, mp=None):
+        """Compute the maximal information coefficient of every feature against a
+        target.
+
+        Parameters
+        ----------
+        desc : pandas.DataFrame, numpy.ndarray or list
+            Samples by feature matrix.
+        y : array_like
+            Target values in sample order.
+        mp : int or None
+            Number of worker processes. Default is ``None``.
+
+        Returns
+        -------
+        pandas.Series
+            One score per column, indexed by DataFrame column names when
+            supplied.
+
+        Notes
+        -----
+        Requires optional minepy. An unavailable minepy is reported through
+        ``core.utils.radon_print`` at error level.
+        """
         if not mic_avail:
             utils.radon_print('Cannot import minepy. You can use mic_ffkm by "pip install minepy"', level=3)
             return dict()
@@ -634,6 +1118,22 @@ class FF_descriptor():
 
 
     def mic_ffkm_visualize(self, mic_seri, file_name='MIC.png', plt_show=False):
+        """Plot featurewise MIC scores for kernel-mean descriptors.
+
+        Parameters
+        ----------
+        mic_seri : pandas.Series or array_like
+            Scores in the order of the descriptor names.
+        file_name : str
+            Path for the rendered figure. Default is ``'MIC.png'``.
+        plt_show : bool
+            Display the figure when true. Default is ``False``.
+
+        Notes
+        -----
+        Writes the plot to disk and closes the figure when interactive display
+        is disabled.
+        """
         num_i = 0
         num_l = 0
         fig, ax = plt.subplots(figsize=(16, 6))
@@ -684,6 +1184,22 @@ class FF_descriptor():
 
 
     def mic_ffss_visualize(self, mic_seri, file_name='MIC.png', plt_show=False):
+        """Plot featurewise MIC scores for summary-statistic descriptors.
+
+        Parameters
+        ----------
+        mic_seri : pandas.Series or array_like
+            Scores in the order of the descriptor names.
+        file_name : str
+            Path for the rendered figure. Default is ``'MIC.png'``.
+        plt_show : bool
+            Display the figure when true. Default is ``False``.
+
+        Notes
+        -----
+        Writes the plot to disk and closes the figure when interactive display
+        is disabled.
+        """
         num_i = 0
         num_l = len(self.stats)
         fig, ax = plt.subplots(figsize=(16, 6))
@@ -728,6 +1244,20 @@ class FF_descriptor():
 
 
 def ffss_mp_wrapper(args):
+    """Calculate summary descriptors for one worker task.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``smi``, ``ratio``, ``cyclic``, ``ignoreH``,
+        ``descobj``, ``c``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Summary statistics or a sentinel descriptor on the handled failure
+        path.
+    """
     flag = True
     mols = []
 
@@ -766,6 +1296,21 @@ def ffss_mp_wrapper(args):
 
 
 def ffkm_mp_wrapper(args):
+    """Calculate kernel-mean descriptors for one worker task.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``smi``, ``ratio``, ``nk``, ``kernel``, ``s``,
+        ``s_mass``, ``mu``, ``mu_mass``, ``cyclic``, ``ignoreH``, ``descobj``,
+        ``c``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Kernel-mean feature vector or a sentinel descriptor on the handled
+        failure path.
+    """
     flag = True
     mols = []
 
@@ -806,7 +1351,28 @@ def ffkm_mp_wrapper(args):
 
 
 def get_param_mp_wrapper(args):
-    smi, cyclic, descobj, c = args
+    """Extract and scale force-field parameters for one worker task.
+
+    Parameters
+    ----------
+    args : sequence
+        Packed inputs in order: ``smi``, ``cyclic``,
+        ``ignoreH``, ``descobj``, and ``c``.
+
+    Returns
+    -------
+    list of list of float
+        Min-max-scaled parameter sequences for each configured
+        feature channel. Returns a single NaN per channel
+        if molecule preparation or force-field assignment fails.
+
+    Notes
+    -----
+    Restores RadonPy settings in the worker process.
+    Hydrogen-containing contributions are excluded when
+    ``ignoreH`` is true.
+    """
+    smi, cyclic, ignoreH, descobj, c = args
     utils.restore_const(c)
 
     try:
@@ -822,9 +1388,9 @@ def get_param_mp_wrapper(args):
     mass = charge = epsilon = sigma = k_bond = r0 = polar = k_ang = theta0 = k_dih = np.array([np.nan])
     if result:
         if descobj.polar:
-            mass, charge, epsilon, sigma, k_bond, r0, polar, k_ang, theta0, k_dih = descobj.get_param_list(mol)
+            mass, charge, epsilon, sigma, k_bond, r0, polar, k_ang, theta0, k_dih = descobj.get_param_list(mol, ignoreH=ignoreH)
         else:
-            mass, charge, epsilon, sigma, k_bond, r0, k_ang, theta0, k_dih = descobj.get_param_list(mol)
+            mass, charge, epsilon, sigma, k_bond, r0, k_ang, theta0, k_dih = descobj.get_param_list(mol, ignoreH=ignoreH)
         
         mass    = descobj.mass_scale.scale(mass)
         charge  = descobj.charge_scale.scale(charge)
@@ -856,6 +1422,18 @@ def get_param_mp_wrapper(args):
 
 
 def mic_mp_wrapper(args):
+    """Calculate one maximal information coefficient.
+
+    Parameters
+    ----------
+    args : tuple
+        Packed inputs in order: ``x``, ``y``.
+
+    Returns
+    -------
+    float
+        MIC score for the supplied descriptor and target values.
+    """
     x, y = args
     mine = MINE()
     mine.compute_score(x, y)

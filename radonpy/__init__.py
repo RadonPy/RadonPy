@@ -6,6 +6,7 @@
 # RadonPy __init__
 # ******************************************************************************
 
+"""Expose the RadonPy package version and simulation namespaces."""
 __copyright__    = 'Copyright (C) 2026. RadonPy developers.'
 __version__      = '1.0b2'
 __license__      = 'BSD-3-Clause'

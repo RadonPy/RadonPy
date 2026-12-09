@@ -10,6 +10,7 @@
 # sim.preset.dev.tem module
 # ******************************************************************************
 
+"""Prepare experimental uniaxial deformation runs and estimate elastic moduli."""
 import os
 import numpy as np
 from scipy import stats
@@ -26,15 +27,46 @@ utils.radon_print('The preset module preset.tem is currently under development. 
 
 
 class NEMD_tensile(preset.Preset):
+    """Configure experimental uniaxial cell deformation stages.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``False``.
+    **kwargs : dict
+        Read here: ``dat_file`` (default ``'%snemd_tensile_%i.data' %
+        (self.prefix, idx)``), ``pdb_file`` (default ``'%snemd_tensile_%i.pdb'
+        % (self.prefix, idx)``), ``in_file`` (default
+        ``'%snemd_tensile_%s_%i.in' % (self.prefix, ax, idx)``), ``log_file``
+        (default ``'%snemd_tensile_%s_%i.log' % (self.prefix, ax, idx)``),
+        ``dump_file`` (default ``None``), ``xtc_file`` (default ``None``),
+        ``dump_file`` (default ``'%snemd_tensile_%s_%i.dump' % (self.prefix,
+        ax, idx)``), ``xtc_file`` (default ``'%snemd_tensile_%s_%i.xtc' %
+        (self.prefix, ax, idx)``), ``last_str``, ``last_data``, ``json_file``.
+        Forwarded to ``super().__init__``.
+
+    Notes
+    -----
+    This API is under development.
+    """
     def __init__(self, mol, axis='x', prefix='', work_dir=None, save_dir=None, solver_path=None, idx=0, no_traj=False, **kwargs):
-        """
-        preset.tem.NEMD_tensile
-
-        Preset of uniaxial tension by NEMD 
-
-        Args:
-            mol: RDKit Mol object
-        """
+        """Initialize NEMD_tensile. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.axis = axis
         self.dat_file = {}
@@ -67,6 +99,37 @@ class NEMD_tensile(preset.Preset):
     def uniaxial(self, step=2000000, time_step=1.0, scale=1.10, axis='x', n_split=1,
                 temp=300.0, f_temp=None, press=1.0, f_press=None, **kwargs):
 
+        """Prepare uniaxial deformation stages with transverse pressure coupling.
+
+        Parameters
+        ----------
+        step : int
+            Number of MD steps for deformation. Default is ``2000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        scale : float
+            Final length factor along the selected axis. Default is ``1.1``.
+        axis : {'x', 'y', 'z'}
+            Axis to deform. Default is ``'x'``.
+        n_split : int
+            Number of deformation stages. Default is ``1``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        f_temp : float or None
+            Final thermostat temperature in kelvin. None uses the starting
+            temperature where a ramp is configured. Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure in atmospheres. Default is ``None``.
+        **kwargs : dict
+            Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured stages in run order.
+        """
         self.axis = axis
         md = MD()
         md.pair_style = self.pair_style
@@ -123,6 +186,13 @@ class NEMD_tensile(preset.Preset):
 
     def analyze(self):
 
+        """Construct the analyzer for the experimental deformation output.
+
+        Returns
+        -------
+        lammps.Analyze
+            Analyzer configured for the deformation files.
+        """
         analy = lammps.Analyze(
             log_file  = os.path.join(self.work_dir, self.log_file['x']),
             pdb_file  = os.path.join(self.work_dir, self.pdb_file),
@@ -138,30 +208,61 @@ class NEMD_tensile(preset.Preset):
 
 
 class NEMD_tensile_modulus(NEMD_tensile):
+    """Run experimental axial deformations to estimate elastic moduli.
+
+    See ``NEMD_tensile`` for inherited methods and constructor parameters.
+
+    Notes
+    -----
+    This API is under development.
+    """
     def exec(self, confId=0, step=1000000, time_step=1.0, scale=0.90, temp=300.0, f_temp=None, press=1.0, f_press=None,
                 omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tem.NEMD_tensile_modulus
+        """Run the deformation workflow along each Cartesian axis.
 
         NEMD simulation of tensile modulus and poisson ratio by uniaxial stretching along each x, y, and z axis with NPT ensemble
 
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of MD steps (int)
-            time_step: Set timestep of MD (float or None, fs)
-            scale: Scale of uniaxial stretching (float)
-            temp: Initial temperature (float, K)
-            f_temp: Final temperature (float or None, K)
-            press: Initial pressure (float, atm)
-            f_press: Final pressure (float or None, atm)
-            polarizable: Use polarizable Drude model (boolean)
-            solver: lammps (str)
-            thermostat: Nose-Hoover, Langevin, Berendsen, csvr, or csld (str, default:Nose-Hoover)
-            barostat: Nose-Hoover, or Berendsen (str, default:Nose-Hoover)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of MD steps. Default is ``1000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``0.9``.
+        temp : float
+            Initial temperature (float, K). Default is ``300.0``.
+        f_temp : float or None
+            Final temperature (float or None, K). Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure (float or None, atm). Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
 
-        Returns:
-            Unwrapped coordinates (float, numpy.ndarray, angstrom)
-            Cell length (float, numpy.ndarray, angstrom)
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule produced by the workflow.
+
+        Notes
+        -----
+        The default scale 0.90 shortens the selected axis. Elastic moduli are
+        derived separately from the resulting trajectories.
         """
 
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
@@ -182,6 +283,37 @@ class NEMD_tensile_modulus(NEMD_tensile):
     def make_lammps_input(self, confId=0, step=1000000, time_step=1.0, scale=0.90,
                 temp=300.0, f_temp=None, press=1.0, f_press=None, **kwargs):
 
+        """Write the LAMMPS input files for the requested deformation.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of simulation or workflow steps. Default is ``1000000``.
+        time_step : float or None
+            Integration step in femtoseconds for real units. Default is
+            ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``0.9``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        f_temp : float or None
+            Final thermostat temperature in kelvin. None uses the starting
+            temperature where a ramp is configured. Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure in atmospheres. None uses the starting pressure
+            where a ramp is configured. Default is ``None``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
+
+        Returns
+        -------
+        bool
+            True after writing the inputs.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path, check_lammps_package=False)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -196,6 +328,21 @@ class NEMD_tensile_modulus(NEMD_tensile):
 
     def analyze(self, ignore_log=[], **kwargs):
 
+        """Construct the directional elastic-property analyzer.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
+        **kwargs : dict
+            Forwarded to ``NEMD_tensile_modulus_analyze``.
+
+        Returns
+        -------
+        NEMD_tensile_modulus_analyze
+            Analyzer configured for the saved directional logs.
+        """
         analy = NEMD_tensile_modulus_analyze(
             log_file  = os.path.join(self.work_dir, self.log_file['x']),
             traj_file = os.path.join(self.work_dir, self.xtc_file['x']) if self.xtc_file['x'] is not None else None,
@@ -214,7 +361,30 @@ class NEMD_tensile_modulus(NEMD_tensile):
 
 
 class NEMD_tensile_modulus_analyze(lammps.Analyze):
+    """Fit directional elastic properties from deformation thermo logs.
+
+    Parameters
+    ----------
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    target : int
+        Index of the target thermo segment. Default is ``-1``.
+    ignore_log : sequence of str
+        Log message prefixes or entries to exclude while reading output.
+        Default is ``[]``.
+    **kwargs : dict
+        Read here: ``work_dir`` (default ``'./'``), ``save_dir`` (default
+        ``self.work_dir``), ``log_file_list``, ``traj_file_list``. Forwarded to
+        ``super().__init__``.
+
+    Notes
+    -----
+    This API is under development.
+    """
     def __init__(self, prefix='', target=-1, ignore_log=[], **kwargs):
+        """Initialize NEMD_tensile_modulus_analyze. See the class docstring for
+        parameters.
+        """
         super().__init__(ignore_log=ignore_log, **kwargs)
         self.work_dir = kwargs.get('work_dir', './')
         self.save_dir = kwargs.get('save_dir', self.work_dir)
@@ -249,6 +419,28 @@ class NEMD_tensile_modulus_analyze(lammps.Analyze):
 
 
     def calc_tensile_prop(self, n_split=1):
+        """Estimate directional Young's moduli and Poisson ratios.
+
+        Parameters
+        ----------
+        n_split : int
+            Number of final thermo segments to concatenate for each direction.
+            Default is ``1``.
+
+        Returns
+        -------
+        dict
+            Mean and directional values under tem_tensile_modulus and
+            tem_poisson_ratio, with tem_bulk_modulus, tem_shear_modulus, and
+            tem_lame_constant analogues. Directional entries have _x, _y, and
+            _z suffixes.
+
+        Notes
+        -----
+        Converts pressure in atmospheres to stress in MPa with a minus sign and
+        transforms engineering strain with log(1 + strain). The bulk, shear,
+        and first Lamé estimates use isotropic elastic formulas.
+        """
         young_m = {}
         poisson = {}
 
@@ -301,6 +493,44 @@ class NEMD_tensile_modulus_analyze(lammps.Analyze):
     def calc_tensile_modulus(self, stress, strain, time, init_strain=0.01, last_strain=0.03, init2_strain=0.02, last2_strain=0.04,
                             axis='x', printout=False, save=None):
 
+        """Fit axial stress against axial strain over the selected range.
+
+        Parameters
+        ----------
+        stress : array_like
+            Axial stress samples.
+        strain : array_like
+            Axial strain samples, dimensionless.
+        time : array_like
+            Thermo sample times in frame order.
+        init_strain : float
+            Lower absolute strain bound for the primary fit. Default is
+            ``0.01``.
+        last_strain : float
+            Upper absolute strain bound for the primary fit. Default is
+            ``0.03``.
+        init2_strain : float
+            Lower bound for the secondary strain range. Default is ``0.02``.
+        last2_strain : float
+            Upper bound for the secondary strain range. Default is ``0.04``.
+        axis : {'x', 'y', 'z'}
+            Applied deformation axis. Default is ``'x'``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : str or None
+            Output directory for fit diagnostics when supplied. Default is
+            ``None``.
+
+        Returns
+        -------
+        float
+            Young's modulus in the same units as stress.
+
+        Raises
+        ------
+        ValueError
+            If the primary strain bounds are invalid or exceed the available maximum strain.
+        """
         if not (0 <= init_strain < last_strain):
             raise ValueError("Invalid strain range")
 
@@ -351,6 +581,38 @@ class NEMD_tensile_modulus_analyze(lammps.Analyze):
 
 
     def calc_poisson_ratio(self, strain, time, axis='x', init_strain=0.01, last_strain=0.03, printout=False, save=None):
+        """Estimate Poisson ratio from transverse and axial strains.
+
+        Parameters
+        ----------
+        strain : dict
+            Maps x, y, and z to aligned strain arrays.
+        time : array_like
+            Thermo sample times in frame order.
+        axis : {'x', 'y', 'z'}
+            Applied deformation axis. Default is ``'x'``.
+        init_strain : float
+            Lower absolute strain bound for the primary fit. Default is
+            ``0.01``.
+        last_strain : float
+            Upper absolute strain bound for the primary fit. Default is
+            ``0.03``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : str or None
+            Output directory for fit diagnostics when supplied. Default is
+            ``None``.
+
+        Returns
+        -------
+        float
+            Dimensionless Poisson ratio.
+
+        Raises
+        ------
+        ValueError
+            If the primary strain bounds are invalid or exceed the available maximum strain.
+        """
         if not (0 <= init_strain < last_strain):
             raise ValueError("Invalid strain range")
 
@@ -431,16 +693,58 @@ class NEMD_tensile_modulus_analyze(lammps.Analyze):
 
 
     def calc_bulk_mod(self, young, poisson):
+        """Calculate the isotropic bulk modulus.
+
+        Parameters
+        ----------
+        young : float
+            Young's modulus.
+        poisson : float
+            Dimensionless Poisson ratio.
+
+        Returns
+        -------
+        float
+            Elastic coefficient in the same units as young.
+        """
         bulk = young / (3*(1-2*poisson))
         return bulk
 
 
     def calc_shear_mod(self, young, poisson):
+        """Calculate the isotropic shear modulus.
+
+        Parameters
+        ----------
+        young : float
+            Young's modulus.
+        poisson : float
+            Dimensionless Poisson ratio.
+
+        Returns
+        -------
+        float
+            Elastic coefficient in the same units as young.
+        """
         shear = young / (2*(1+poisson))
         return shear
 
 
     def calc_lame_const(self, young, poisson):
+        """Calculate the first isotropic Lamé parameter.
+
+        Parameters
+        ----------
+        young : float
+            Young's modulus.
+        poisson : float
+            Dimensionless Poisson ratio.
+
+        Returns
+        -------
+        float
+            Elastic coefficient in the same units as young.
+        """
         lame = young*poisson / ((1+poisson)*(1-2*poisson))
         return lame
 
@@ -448,39 +752,67 @@ class NEMD_tensile_modulus_analyze(lammps.Analyze):
 
 # EXPERIMENTAL
 class NEMD_uniaxial_tensile(NEMD_tensile):
-    """
-    preset.tem.NEMD_uniaxial_tensile
+    """Configure experimental staged uniaxial deformation.
 
-    Preset of uniaxial tension by NEMD 
+    Preset of uniaxial tension by NEMD
 
-    Args:
-        mol: RDKit Mol object
+    See ``NEMD_tensile`` for inherited methods and constructor parameters.
+
+    Notes
+    -----
+    This API is under development.
     """
     def exec(self, confId=0, step=50000000, time_step=1.0, scale=5.0, axis='x', n_split=1, temp=300.0, f_temp=None, press=1.0, f_press=None,
                 omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tensile.NEMD_uniaxial_tensile
+        """Run the selected experimental uniaxial deformation workflow.
 
         NEMD simulation of uniaxial extension with NPT ensemble
 
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of MD steps (int)
-            time_step: Set timestep of MD (float or None, fs)
-            scale: Scale of uniaxial extension (float)
-            axis: Axis of uniaxial extension (str, x, y, or z)
-            temp: Initial temperature (float, K)
-            f_temp: Final temperature (float or None, K)
-            press: Initial pressure (float, atm)
-            f_press: Final pressure (float or None, atm)
-            polarizable: Use polarizable Drude model (boolean)
-            solver: lammps (str)
-            thermostat: Nose-Hoover, Langevin, Berendsen, csvr, or csld (str, default:Nose-Hoover)
-            barostat: Nose-Hoover, or Berendsen (str, default:Nose-Hoover)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of MD steps. Default is ``50000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``5.0``.
+        axis : {'x', 'y', 'z'}
+            Axis of uniaxial extension (str, x, y, or z). Default is ``'x'``.
+        n_split : int
+            Number of stages or segments combined in the operation. Default is
+            ``1``.
+        temp : float
+            Initial temperature (float, K). Default is ``300.0``.
+        f_temp : float or None
+            Final temperature (float or None, K). Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure (float or None, atm). Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
 
-        Returns:
-            Unwrapped coordinates (float, numpy.ndarray, angstrom)
-            Cell length (float, numpy.ndarray, angstrom)
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule produced by the workflow.
+
+        Notes
+        -----
+        The workflow writes LAMMPS input files and deformation outputs.
         """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
@@ -499,6 +831,51 @@ class NEMD_uniaxial_tensile(NEMD_tensile):
     def make_lammps_input(self, confId=0, step=50000000, time_step=1.0, scale=5.0, axis='x', n_split=1,
                 temp=300.0, f_temp=None, press=1.0, f_press=None, omp=1, mpi=1, gpu=0, intel='auto', **kwargs):
 
+        """Write the LAMMPS input files for the requested deformation.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of simulation or workflow steps. Default is ``50000000``.
+        time_step : float or None
+            Integration step in femtoseconds for real units. Default is
+            ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``5.0``.
+        axis : {'x', 'y', 'z'}
+            Cartesian direction associated with the operation. Default is
+            ``'x'``.
+        n_split : int
+            Number of stages or segments combined in the operation. Default is
+            ``1``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        f_temp : float or None
+            Final thermostat temperature in kelvin. None uses the starting
+            temperature where a ramp is configured. Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure in atmospheres. None uses the starting pressure
+            where a ramp is configured. Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
+
+        Returns
+        -------
+        bool
+            True after writing the inputs.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -512,39 +889,67 @@ class NEMD_uniaxial_tensile(NEMD_tensile):
 
 # EXPERIMENTAL
 class NEMD_uniaxial_tensile_rough(NEMD_tensile):
-    """
-    preset.tem.NEMD_uniaxial_tensile_rough
+    """Configure the development variant of the uniaxial deformation workflow.
 
-    Preset of uniaxial tension by NEMD 
+    Preset of uniaxial tension by NEMD
 
-    Args:
-        mol: RDKit Mol object
+    See ``NEMD_tensile`` for inherited methods and constructor parameters.
+
+    Notes
+    -----
+    This API is under development.
     """
     def exec(self, confId=0, step=50000000, time_step=1.0, scale=5.0, axis='x', n_split=1, temp=300.0, f_temp=None, press=1.0, f_press=None,
                 omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
-        """
-        preset.tensile.NEMD_uniaxial_tensile_rough
+        """Run the selected experimental uniaxial deformation workflow.
 
         NEMD simulation of uniaxial extension with NPT ensemble
 
-        Optional args:
-            confId: Target conformer ID (int)
-            step: Number of MD steps (int)
-            time_step: Set timestep of MD (float or None, fs)
-            scale: Scale of uniaxial extension (float)
-            axis: Axis of uniaxial extension (str, x, y, or z)
-            temp: Initial temperature (float, K)
-            f_temp: Final temperature (float or None, K)
-            press: Initial pressure (float, atm)
-            f_press: Final pressure (float or None, atm)
-            polarizable: Use polarizable Drude model (boolean)
-            solver: lammps (str)
-            thermostat: Nose-Hoover, Langevin, Berendsen, csvr, or csld (str, default:Nose-Hoover)
-            barostat: Nose-Hoover, or Berendsen (str, default:Nose-Hoover)
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        step : int
+            Number of MD steps. Default is ``50000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``5.0``.
+        axis : {'x', 'y', 'z'}
+            Axis of uniaxial extension (str, x, y, or z). Default is ``'x'``.
+        n_split : int
+            Number of stages or segments combined in the operation. Default is
+            ``1``.
+        temp : float
+            Initial temperature (float, K). Default is ``300.0``.
+        f_temp : float or None
+            Final temperature (float or None, K). Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure (float or None, atm). Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
 
-        Returns:
-            Unwrapped coordinates (float, numpy.ndarray, angstrom)
-            Cell length (float, numpy.ndarray, angstrom)
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule produced by the workflow.
+
+        Notes
+        -----
+        The workflow writes LAMMPS input files and deformation outputs.
         """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
@@ -566,6 +971,51 @@ class NEMD_uniaxial_tensile_rough(NEMD_tensile):
     def make_lammps_input(self, confId=0, step=50000000, time_step=1.0, scale=5.0, axis='x', n_split=1,
                 temp=300.0, f_temp=None, press=1.0, f_press=None, omp=1, mpi=1, gpu=0, intel='auto', **kwargs):
 
+        """Write the LAMMPS input files for the requested deformation.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        step : int
+            Number of simulation or workflow steps. Default is ``50000000``.
+        time_step : float or None
+            Integration step in femtoseconds for real units. Default is
+            ``1.0``.
+        scale : float
+            Axial cell-length factor. Default is ``5.0``.
+        axis : {'x', 'y', 'z'}
+            Cartesian direction associated with the operation. Default is
+            ``'x'``.
+        n_split : int
+            Number of stages or segments combined in the operation. Default is
+            ``1``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        f_temp : float or None
+            Final thermostat temperature in kelvin. None uses the starting
+            temperature where a ramp is configured. Default is ``None``.
+        press : float
+            Starting pressure in atmospheres. Default is ``1.0``.
+        f_press : float or None
+            Final pressure in atmospheres. None uses the starting pressure
+            where a ramp is configured. Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.uniaxial``.
+
+        Returns
+        -------
+        bool
+            True after writing the inputs.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -581,12 +1031,38 @@ class NEMD_uniaxial_tensile_rough(NEMD_tensile):
 
 
 def restore(save_dir, axis='x', idx=0, **kwargs):
+    """Restore a saved development deformation structure.
+
+    Parameters
+    ----------
+    save_dir : str or None
+        Directory for saved results.
+    axis : {'x', 'y', 'z'}
+        Cartesian direction associated with the operation. Default is ``'x'``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    **kwargs : dict
+        Accepted by the signature and unused in this implementation.
+
+    Returns
+    -------
+    rdkit.Chem.Mol or None
+        Restored molecule when the configured saved structure exists.
+    """
     js = os.path.join(save_dir, 'nemd_tensile_%s_%i_last.json' % (axis, idx))
     mol = utils.JSONToMol(js)
     return mol
 
 
 def helper_options():
+    """Return the defaults recognized by the pipeline helper.
+
+    Returns
+    -------
+    dict
+        Options specific to the deformation workflow.
+    """
     op = {'check_tensile': False}
     return op
 

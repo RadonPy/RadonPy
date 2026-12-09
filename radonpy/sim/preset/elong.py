@@ -8,6 +8,7 @@
 # sim.preset.elong module
 # ******************************************************************************
 
+"""Prepare deformation and field workflows and fit simulation response."""
 __version__ = '0.1.2'
 
 import os
@@ -50,8 +51,31 @@ plt.rcParams['font.size'] = 11
 
 
 class Deformation(eq.Equilibration):
+    """Configure equilibration, uniaxial deformation, and relaxation.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    **kwargs : dict
+        Read here: ``process`` (default ``None``), ``deform_strain`` (default
+        ``0.5``), ``axis`` (default ``None``), ``in_file``, ``dat_file``,
+        ``pdb_file``, ``log_file``, ``dump_file``, ``xtc_file``, ``last_str``,
+        ``last_data``, ``json_file``, ``pickle_file``. Forwarded to
+        ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, solver_path=None, idx=0, **kwargs):
         
+        """Initialize Deformation. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, solver_path=solver_path, **kwargs)
 
         self.idx = idx
@@ -81,6 +105,56 @@ class Deformation(eq.Equilibration):
                     cooling_step=500, interval_temp=10, # cooling process
                     omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
 
+        """Run the configured deformation and relaxation workflow.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        init_temp : float
+            Initial temperature in kelvin. Default is ``300.0``.
+        max_temp : float
+            Upper stage temperature in kelvin. Default is ``500.0``.
+        heating_step : int
+            Number of integration steps in the heating stage. Default is
+            ``100000.0``.
+        relax_step : int
+            Number of integration steps in the relaxation stage. Default is
+            ``500000``.
+        deform_rate : float
+            Engineering strain rate in inverse femtoseconds for the real-unit
+            erate workflow. Default is ``5e-06``.
+        deform_step : int
+            Number of integration steps in the deformation stage. Default is
+            ``100000``.
+        cooling_step : int
+            Number of integration steps per cooling stage. Default is ``500``.
+        interval_temp : float
+            Temperature spacing between cooling stages in kelvin. Default is
+            ``10``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.sampling_deform``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Updated preset molecule.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = self.get_solver()
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -108,6 +182,61 @@ class Deformation(eq.Equilibration):
                         deform_rate=5e-6, deform_step=100000, relax_step=500000, # deformation process
                         cooling_step=500, interval_temp=10, # cooling process
                         **kwargs):
+        """Prepare heating, deformation, cooling, and relaxation stages.
+
+        Parameters
+        ----------
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        tstead : float
+            Target relaxation temperature in kelvin. Default is ``300.0``.
+        tmax : float
+            High temperature in kelvin. Default is ``500.0``.
+        heating_step : int
+            Number of integration steps in the heating stage. Default is
+            ``100000``.
+        deform_rate : float
+            Engineering strain rate in inverse femtoseconds for the real-unit
+            erate workflow. Default is ``5e-06``.
+        deform_step : int
+            Number of integration steps in the deformation stage. Default is
+            ``100000``.
+        relax_step : int
+            Number of integration steps in the relaxation stage. Default is
+            ``500000``.
+        cooling_step : int
+            Number of integration steps per cooling stage. Default is ``500``.
+        interval_temp : float
+            Temperature change per cooling interval in kelvin. Default is
+            ``10``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``), ``dat_file``
+            (default ``self.dat_file``), ``rst1_file`` (default
+            ``self.rst1_file``), ``rst2_file`` (default ``self.rst2_file``),
+            ``last_str`` (default ``self.last_str``), ``last_data`` (default
+            ``self.last_data``), ``dump_file`` (default ``self.dump_file``),
+            ``xtc_file`` (default ``self.xtc_file``), ``dump_freq`` (default
+            ``1000``), ``hthermo_freq``, ``dthermo_freq``, ``drthermo_freq``,
+            ``cthermo_freq``, ``set_init_velocity`` (default ``False``),
+            ``px_start`` (default ``None``), ``px_stop`` (default ``None``),
+            ``px_dump`` (default ``None``), ``py_start`` (default ``None``),
+            ``py_stop`` (default ``None``), ``py_dump`` (default ``None``),
+            ``pz_start`` (default ``None``), ``pz_stop`` (default ``None``),
+            ``pz_dump`` (default ``None``). Forwarded to
+            ``self.sampling_deform_options``, ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured deformation workflow.
+
+        Notes
+        -----
+        Engine capabilities determine which deformation and diagnostic options
+        the workflow uses.
+        """
         if self.solver != 'lammps':
             return self.sampling_deform_options(time_step=time_step, press=press, tstead=tstead, tmax=tmax,
                                                 heating_step=heating_step, deform_rate=deform_rate,
@@ -223,7 +352,8 @@ class Deformation(eq.Equilibration):
     def sampling_deform_options(self, time_step=1.0, press=1.0, tstead=300.0, tmax=500.0, heating_step=100000,
                                 deform_rate=5e-6, deform_step=100000, relax_step=500000, cooling_step=500,
                                 interval_temp=10, **kwargs):
-        """
+        """Prepare heating, deformation, cooling, and relaxation stages.
+
         The protocol of sampling_deform as MD options instead of raw LAMMPS commands (for GROMACS)
 
         The deformation is a strain-rate deformation of the box with remap x, in NPT with the
@@ -231,6 +361,51 @@ class Deformation(eq.Equilibration):
         thermo frequency for every stage (dthermo_freq), and no fix momentum (GROMACS removes the
         center-of-mass motion every 100 steps). Deformation_Analysis derives v_EngStrain and
         v_GamNsurf from the box lengths and pressures.
+
+        Parameters
+        ----------
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        tstead : float
+            Target relaxation temperature in kelvin. Default is ``300.0``.
+        tmax : float
+            High temperature in kelvin. Default is ``500.0``.
+        heating_step : int
+            Number of integration steps in the heating stage. Default is
+            ``100000``.
+        deform_rate : float
+            Engineering strain rate in inverse femtoseconds for the real-unit
+            erate workflow. Default is ``5e-06``.
+        deform_step : int
+            Number of integration steps in the deformation stage. Default is
+            ``100000``.
+        relax_step : int
+            Number of integration steps in the relaxation stage. Default is
+            ``500000``.
+        cooling_step : int
+            Number of integration steps per cooling stage. Default is ``500``.
+        interval_temp : float
+            Temperature change per cooling interval in kelvin. Default is
+            ``10``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``), ``dat_file``
+            (default ``self.dat_file``), ``last_str`` (default
+            ``self.last_str``), ``last_data`` (default ``self.last_data``),
+            ``dump_file`` (default ``self.dump_file``), ``xtc_file`` (default
+            ``self.xtc_file``), ``dump_freq`` (default ``1000``),
+            ``dthermo_freq``. Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured deformation workflow.
+
+        Notes
+        -----
+        Engine capabilities determine which deformation and diagnostic options
+        the workflow uses.
         """
         p_dump = 1000
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
@@ -271,8 +446,42 @@ class Deformation(eq.Equilibration):
 
 
 class further_Additional(eq.Equilibration):
+    """Configure electric-field simulations and dipole-response analysis.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    **kwargs : dict
+        Read here: ``evalue`` (default ``1.0``), ``axis`` (default ``'z'``),
+        ``freq`` (default ``1.0``), ``axis`` (default ``None``), ``process``
+        (default ``'dp'``), ``tuning_rate`` (default ``2e-07``), ``in_file``
+        (default ``'ef_%s_tuning.in' % self.direction``), ``dat_file`` (default
+        ``'ef_%s_tuning.data' % self.direction``), ``pdb_file`` (default
+        ``'ef_%s_tuning.pdb' % self.direction``), ``log_file`` (default
+        ``'ef_%s_tuning.log' % self.direction``), ``dump_file`` (default
+        ``'ef_%s_tuning.dump' % self.direction``), ``xtc_file`` (default
+        ``'ef_%s_tuning.xtc' % self.direction``), ``last_str`` (default
+        ``'ef_%s_tuning_last.dump' % self.direction``), ``last_data`` (default
+        ``'ef_%s_tuning_last.data' % self.direction``), ``json_file`` (default
+        ``'ef_%s_tuning_last.json' % self.direction``), ``pickle_file``
+        (default ``'ef_%s_tuning_last.pickle' % self.direction``), ``in_file``,
+        ``dat_file``, ``pdb_file``, ``log_file``, ``dump_file``, ``xtc_file``,
+        ``last_str``, ``last_data``, ``json_file``, ``pickle_file``. Forwarded
+        to ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, solver_path=None, idx=0, **kwargs):
         
+        """Initialize further_Additional. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, solver_path=solver_path, **kwargs)
 
         self.evalue = kwargs.get('evalue', 1.0)
@@ -313,6 +522,38 @@ class further_Additional(eq.Equilibration):
     def exec_dp(self, confId=0, temp=300.0, press=1.0, eq_step=5, time_step=1.0,
                 omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
         
+        """Run the configured electric-field molecular dynamics stages.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        temp : float
+            Target temperature in kelvin. Default is ``300.0``.
+        press : float
+            Target pressure in atmospheres. Default is ``1.0``.
+        eq_step : float
+            Run length in millions of integration steps. Default is ``5``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Forwarded to ``self.sampling_dp``.
+
+        Notes
+        -----
+        Updates the stored molecule and writes solver output.
+        """
         utils.MolToPDBFile(self.mol, os.path.join(self.work_dir, self.pdb_file))
         lmp = self.get_solver()
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
@@ -333,11 +574,50 @@ class further_Additional(eq.Equilibration):
 
 
     def log_reader(self):
+        """Select the log reader for the configured backend.
+
+        Returns
+        -------
+        type
+            LAMMPS Analyze or GROMACS Analyze class.
+        """
         return lammps.Analyze if self.solver == 'lammps' else gromacs.Analyze
 
 
     def sampling_dp(self, temp=300.0, press=1.0, step=5000000, time_step=1.0, **kwargs):
 
+        """Prepare an NPT sampling workflow with an electric field and dipole
+        output.
+
+        Parameters
+        ----------
+        temp : float
+            Target temperature in kelvin. Default is ``300.0``.
+        press : float
+            Target pressure in atmospheres. Default is ``1.0``.
+        step : int
+            Number of MD steps. Default is ``5000000``.
+        time_step : float
+            Integration step in femtoseconds. Default is ``1.0``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``), ``dat_file``
+            (default ``self.dat_file``), ``dump_file`` (default
+            ``self.dump_file``), ``xtc_file`` (default ``self.xtc_file``),
+            ``last_str`` (default ``self.last_str``), ``last_data`` (default
+            ``self.last_data``), ``thermo_freq`` (default ``1000``),
+            ``ensemble_s`` (default ``'npt'``), ``dump_freq`` (default
+            ``1000``), ``set_init_velocity`` (default ``False``). Forwarded to
+            ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured sampling workflow.
+
+        Notes
+        -----
+        Uses the configured field mode and backend.
+        """
         p_dump = 1000
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
@@ -413,6 +693,20 @@ class further_Additional(eq.Equilibration):
 
     def tuning(self, tuning_plot, **kwargs):
 
+        """Estimate the electric-field amplitude from a tuning run.
+
+        Parameters
+        ----------
+        tuning_plot : bool
+            Select whether to produce the tuning plot.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        float
+            Estimated field amplitude in V/Å.
+        """
         echarge = 1.602176634E-19   # unit= e = 1.602176634E−19 C
 
         log_file = os.path.join(self.work_dir, self.log_file)
@@ -460,6 +754,35 @@ class further_Additional(eq.Equilibration):
 
     def dipole_anal(self, props=None, printout=True, save=True, **kwargs):
 
+        """Fit the dielectric response to the simulated electric field.
+
+        Parameters
+        ----------
+        props : dict or None
+            Optional refractive_index used for the real-permittivity
+            correction. Default is ``None``.
+        printout : bool
+            Generate and save a diagnostic field and polarization plot. Default
+            is ``True``.
+        save : bool
+            Write the dielectric response table as a CSV. Default is ``True``.
+        **kwargs : dict
+            Accepted by the signature and unused by this analysis.
+
+        Returns
+        -------
+        pandas.DataFrame
+            One row with displacement amplitude, phase, real and corrected real
+            permittivity, imaginary permittivity, loss tangent, fit
+            diagnostics, and remarks.
+
+        Notes
+        -----
+        Fits the second half of the last thermo segment. Dipoles in
+        elementary-charge angstroms divided by volume are converted to
+        polarization in C/m². The optional correction adds the square of the
+        refractive index.
+        """
         epsilon0 = 8.854187817E-12    # unit = farad / meter = C / volts / meter
         echarge = 1.602176634E-19   # unit= e = 1.602176634E−19 C
 
@@ -523,6 +846,24 @@ class further_Additional(eq.Equilibration):
 
 
     def fitting(self, xdata, ydata, delta=None):
+        """Fit the chosen linear or sinusoidal response model.
+
+        Parameters
+        ----------
+        xdata : array_like
+            Independent-variable samples, in femtoseconds for the sinusoidal
+            model.
+        ydata : array_like
+            Observed response, in C/m² for the dielectric fit.
+        delta : float or None
+            Fixed intercept for the tuning fit. Default is ``None``.
+
+        Returns
+        -------
+        numpy.ndarray or list
+            Fitted parameters. The sinusoidal branch fits amplitude and phase,
+            and tuning fits a slope. A RuntimeError produces [0, 0].
+        """
         try:
             if self.process == 'dp':
                 popt, _ = optimize.curve_fit(self.theoretic_curve,
@@ -543,6 +884,23 @@ class further_Additional(eq.Equilibration):
 
 
     def theoretic_curve(self, x, a, delta):
+        """Evaluate the sinusoidal or linear response model.
+
+        Parameters
+        ----------
+        x : array_like
+            Time in femtoseconds for the dielectric model, or the linear tuning
+            coordinate.
+        a : float
+            Sinusoidal amplitude or line slope.
+        delta : float
+            Phase in radians for the dielectric model, or the line intercept.
+
+        Returns
+        -------
+        array_like
+            Predicted response at x.
+        """
         if self.process == 'dp':
             Y = a * np.cos((2*np.pi*self.freq*x*1e-15) - delta)   # unit = C / m^2
         elif self.process == 'tuning':
@@ -552,12 +910,53 @@ class further_Additional(eq.Equilibration):
 
     def complex_permittivity(self, epsilon0, a, delta):
         # unit = (C/m^2) / (volts/m) / epsilon0 = C/volts/m/epsilon0 = F/m/epsilon0 = None
+        """Convert fitted amplitude and phase to relative permittivity.
+
+        Parameters
+        ----------
+        epsilon0 : float
+            Vacuum permittivity in F/m.
+        a : float
+            Displacement amplitude in C/m².
+        delta : float
+            Fitted phase in radians.
+
+        Returns
+        -------
+        real : float
+            Real part of the relative permittivity.
+        imaginary : float
+            Imaginary part of the relative permittivity.
+        loss_tangent : float
+            Ratio of imaginary to real permittivity.
+        """
         r_perm = (a/(self.evalue*1e+10)) * np.cos(delta) / epsilon0
         i_perm = (a/(self.evalue*1e+10)) * np.sin(delta) / epsilon0
         return r_perm, i_perm, i_perm/r_perm
 
 
     def calc_diff(self, prop_data, fit_curve):
+        """Calculate the coefficient of determination and relative RMS error.
+
+        Parameters
+        ----------
+        prop_data : numpy.ndarray
+            Observed property values.
+        fit_curve : array_like
+            Predicted values at the same points.
+
+        Returns
+        -------
+        r2 : float
+            Coefficient of determination.
+        rmspe : float
+            Root-mean-square relative error, without multiplying by 100.
+
+        Notes
+        -----
+        The dielectric branch subtracts the observed mean from prop_data in
+        place.
+        """
         prop_data_mean = np.mean(prop_data)
         if self.process == 'dp':
             prop_data -= prop_data_mean
@@ -567,8 +966,25 @@ class further_Additional(eq.Equilibration):
 
 
 class Deformation_Analysis():
+    """Read deformation logs and plot density or orientational response.
+
+    Parameters
+    ----------
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``0``.
+    **kwargs : dict
+        Read here: ``deform_strain`` (default ``0.5``), ``axis`` (default
+        ``None``), ``in_file``, ``pdb_file``, ``xtc_file``, ``log_file``,
+        ``solver`` (default ``'lammps'``).
+    """
     def __init__(self, work_dir=None, idx=0, **kwargs):
 
+        """Initialize Deformation_Analysis. See the class docstring for
+        parameters.
+        """
         self.idx = idx
         self.deform_strain = kwargs.get('deform_strain', 0.5)
         self.deform_direction = kwargs.get('axis', None)
@@ -582,7 +998,17 @@ class Deformation_Analysis():
 
 
     def log_extraction_gromacs(self):
-        """Stages of a GROMACS run, with the LAMMPS deformation variables computed from the box and pressures."""
+        """Extract the full and deformation-specific GROMACS log data.
+
+        Stages of a GROMACS run, with the LAMMPS deformation variables computed from the box and pressures.
+
+        Returns
+        -------
+        whole_log : pandas.DataFrame
+            Concatenated thermo data.
+        deform_log : pandas.DataFrame
+            Thermo data for the deformation stage.
+        """
         anal = gromacs.Analyze(log_file=os.path.join(self.work_dir, self.log_file))
         workflow = json.loads(open(anal.metadata['manifest']).read())['workflow']
         logs = [df.reset_index() for df in anal.dfs]
@@ -593,7 +1019,20 @@ class Deformation_Analysis():
 
 
     def _deform_variables(self, deform_log):
-        """The LAMMPS deformation variables v_EngStrain and v_GamNsurf from the box lengths and pressures."""
+        """Add derived strain and deformation quantities to the stage table.
+
+        The LAMMPS deformation variables v_EngStrain and v_GamNsurf from the box lengths and pressures.
+
+        Parameters
+        ----------
+        deform_log : pandas.DataFrame
+            Thermodynamic log restricted to the deformation stage.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Stage data with derived deformation coordinates and strains.
+        """
         axis = self.deform_direction
         lateral = [a for a in 'xyz' if a != axis]
         length = deform_log['L%s' % axis]
@@ -606,6 +1045,15 @@ class Deformation_Analysis():
 
     def log_extraction(self,):
 
+        """Extract full and deformation-specific logs for the configured backend.
+
+        Returns
+        -------
+        whole_log : pandas.DataFrame
+            Concatenated thermo data.
+        deform_log : pandas.DataFrame
+            Thermo data for the deformation stage.
+        """
         if self.solver != 'lammps':
             return self.log_extraction_gromacs()
         nprocess = 0
@@ -643,6 +1091,7 @@ class Deformation_Analysis():
 
     def density_plot(self,):
 
+        """Plot density over the deformation workflow."""
         whole_log, deform_log = self.log_extraction()
         time = whole_log['Time'].to_numpy() * 1e-6
         temp = whole_log['Temp'].to_numpy()
@@ -675,6 +1124,7 @@ class Deformation_Analysis():
 
     def nemorder_plot(self,):
 
+        """Plot the nematic order parameter over the deformation workflow."""
         if mdtraj_avail:
             xtc_file = os.path.join(self.work_dir, self.xtc_file)
             pdb_file = os.path.join(self.work_dir, self.pdb_file)
