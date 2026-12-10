@@ -6,22 +6,39 @@
 # ff.ff_class module
 # ******************************************************************************
 
+"""Represent bonded force-field terms and their serialized coefficients."""
 import numpy as np
 
 __version__ = '1.0b1'
 
 
 class Angle_harmonic():
-    """
-        Angle_harmonic() class
+    """Store the harmonic angle parameters.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    k : float or None
+        Harmonic angle force constant. Default is ``None``.
+    theta0 : float or None
+        Equilibrium angle in degrees. Default is ``None``.
     """
     def __init__(self, ff_type=None, k=None, theta0=None):
+        """Initialize Angle_harmonic. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.k = float(k)
         self.theta0 = float(theta0)
         self.theta0_rad = float(theta0*(np.pi/180))
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``k``, ``theta0``.
+        """
         dic = {
             'ff_type': str(self.type),
             'k': float(self.k),
@@ -31,10 +48,23 @@ class Angle_harmonic():
     
     
 class Dihedral_fourier():
-    """
-        Dihedral_fourier() class
+    """Store the coefficients and multiplicities of a Fourier torsion.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    k : sequence of float
+        One amplitude per Fourier term. Default is ``[]``.
+    d0 : sequence of float
+        Phase angles in degrees. Default is ``[]``.
+    m : int or None
+        Number of Fourier terms. Default is ``None``.
+    n : sequence of int
+        Periodicity of each term. Default is ``[]``.
     """
     def __init__(self, ff_type=None, k=[], d0=[], m=None, n=[]):
+        """Initialize Dihedral_fourier. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.k = np.array(k, dtype=float)
         self.d0 = np.array(d0, dtype=float)
@@ -43,6 +73,13 @@ class Dihedral_fourier():
         self.n = np.array(n, dtype=int)
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``k``, ``d0``, ``m``, ``n``.
+        """
         dic = {
             'ff_type': str(self.type),
             'k': [float(x) for x in self.k],
@@ -54,16 +91,34 @@ class Dihedral_fourier():
 
 
 class Dihedral_harmonic():
-    """
-        Dihedral_harmonic() class
+    """Store the harmonic torsion coefficients.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    k : float or None
+        Torsion amplitude. Default is ``None``.
+    d0 : int or None
+        Sign factor of the harmonic term. Default is ``None``.
+    n : int or None
+        Periodicity. Default is ``None``.
     """
     def __init__(self, ff_type=None, k=None, d0=None, n=None):
+        """Initialize Dihedral_harmonic. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.k = float(k)
         self.d0 = int(d0)
         self.n = int(n)
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``k``, ``d0``, ``n``.
+        """
         dic = {
             'ff_type': str(self.type),
             'k': float(self.k),
@@ -73,16 +128,34 @@ class Dihedral_harmonic():
         return dic
 
 class Improper_cvff():
-    """
-        Improper_cvff() class
+    """Store CVFF improper-torsion coefficients.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    k : float or None
+        Improper energy amplitude. Default is ``None``.
+    d0 : int
+        Sign factor of the improper term. Default is ``-1``.
+    n : int or None
+        Periodicity. Default is ``None``.
     """
     def __init__(self, ff_type=None, k=None, d0=-1, n=None):
+        """Initialize Improper_cvff. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.k = float(k)
         self.d0 = int(d0)
         self.n = int(n)
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``k``, ``d0``, ``n``.
+        """
         dic = {
             'ff_type': str(self.type),
             'k': float(self.k),
@@ -93,15 +166,31 @@ class Improper_cvff():
 
 
 class Improper_umbrella():
-    """
-        Improper_umbrella() class
+    """Store umbrella improper-torsion coefficients.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    k : float or None
+        Umbrella force constant. Default is ``None``.
+    x0 : float or None
+        Reference angle in degrees. Default is ``None``.
     """
     def __init__(self, ff_type=None, k=None, x0=None):
+        """Initialize Improper_umbrella. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.k = float(k)
         self.x0 = float(x0)
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``k``, ``x0``.
+        """
         dic = {
             'ff_type': str(self.type),
             'k': float(self.k),
@@ -110,14 +199,28 @@ class Improper_umbrella():
         return dic
 
 class CMAP_24():
-    """
-        CMAP_24() class
+    """Store the coefficient grid for a coupled-torsion CMAP term.
+
+    Parameters
+    ----------
+    ff_type : str or None
+        Force-field type identifier. Default is ``None``.
+    prm : sequence of float
+        Flattened CMAP energy grid. Default is ``[]``.
     """
     def __init__(self, ff_type=None, prm=[]):
+        """Initialize CMAP_24. See the class docstring for parameters."""
         self.type = str(ff_type)
         self.prm = np.array(prm, dtype=float)
     
     def to_dict(self):
+        """Serialize the stored fields to a dictionary.
+
+        Returns
+        -------
+        dict
+            Stored fields ``ff_type``, ``prm``.
+        """
         dic = {
             'ff_type': str(self.type),
             'prm': [float(x) for x in self.prm],

@@ -5,7 +5,12 @@
 # ******************************************************************************
 # sim.gromacs module (experimental)
 # ******************************************************************************
-"""GROMACS backend for explicitly selected portable GAFF calculations.
+"""Run and analyze supported workflows using the GROMACS MD backend.
+
+GROMACS is an alternative to the default LAMMPS backend for compatible
+periodic, charge-neutral GAFF, GAFF2 and GAFF2_mod models. The default
+interaction settings approximate the LAMMPS configuration. The optional
+portable profile supplies shared interaction settings for comparisons.
 
 Supported: single-point energies/forces, energy minimization and NVE/NVT/NPT
 molecular dynamics with optional hydrogen bond constraints. Native
@@ -37,6 +42,15 @@ ATM = 1.01325
 
 
 def _json(path, value):
+    """Write structured GROMACS run metadata as JSON.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Filesystem path.
+    value : object
+        JSON-serializable metadata to write.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Presets build stage settings with numpy (e.g. temperatures from np.arange).
@@ -45,6 +59,15 @@ def _json(path, value):
 
 
 def _write_molecule(mol, path):
+    """Write molecule.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    path : str or path-like
+        Filesystem path.
+    """
     data = utils.MolToJSON_dict(mol)
     for record, conformer in zip(data['molecules'][0]['conformers'], mol.GetConformers()):
         record['coords'] = conformer.GetPositions().tolist()
@@ -55,6 +78,18 @@ def _write_molecule(mol, path):
 def _read_molecule(path):
     # RDKit's interchange reader casts coordinates to float32. Restore the
     # original doubles after reading graph and RadonPy parameter extensions.
+    """Read molecule.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Filesystem path.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
+    """
     data = json.loads(Path(path).read_text())
     mol = utils.JSONToMol_dict(data)
     ids = data.get('gromacs_conformer_ids', range(mol.GetNumConformers()))
@@ -66,7 +101,13 @@ def _read_molecule(path):
 
 
 def clear_run(manifest_path):
-    """Remove only artifacts owned by this run, for the explicit tmp_clear API."""
+    """Remove only artifacts owned by this run, for the explicit tmp_clear API.
+
+    Parameters
+    ----------
+    manifest_path : str or None
+        Path used for manifest path.
+    """
     manifest_path = Path(manifest_path)
     data = json.loads(manifest_path.read_text())
     base = Path(data['work_dir'])
@@ -81,7 +122,20 @@ def clear_run(manifest_path):
 
 
 def _pairs14(mol):
-    """Shortest graph distance, including rings; do not infer from torsions."""
+    """Enumerate unique atom pairs separated by three bonds.
+
+    Shortest graph distance, including rings; do not infer from torsions.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Yields
+    ------
+    tuple
+        In order: ``start``, ``end``.
+    """
     neighbors = [set(a.GetIdx() for a in atom.GetNeighbors()) for atom in mol.GetAtoms()]
     for start in range(mol.GetNumAtoms()):
         seen, frontier = {start}, {start}
@@ -94,6 +148,26 @@ def _pairs14(mol):
 
 
 def validate_molecule(mol):
+    """Check an assigned molecule for supported GROMACS input.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+
+    Raises
+    ------
+    NotImplementedError
+        If the periodic cell or force field is unsupported, the system is charged, or CMAP, reactive atoms, or labeled linker hydrogens are present.
+    ValueError
+        If coordinates or required atom coefficients are invalid.
+
+    Notes
+    -----
+    Supported parameter layouts use the periodic GAFF, GAFF2, or GAFF2_mod
+    Lennard-Jones, harmonic bond and angle, Fourier torsion, and CVFF improper
+    conventions.
+    """
     if not hasattr(mol, 'cell'):
         raise NotImplementedError('GROMACS currently requires a periodic orthorhombic cell')
     if mol.HasProp('ff_name') and mol.GetProp('ff_name').lower() not in ('gaff', 'gaff2', 'gaff2_mod'):
@@ -125,6 +199,22 @@ def validate_molecule(mol):
 
 def is_constrained(mol, i, j):
     # LAMMPS "fix shake ... m 1.0" selects bonds by a mass window (0.1), not by element.
+    """Test for constrained.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    i : int
+        Zero-based first atom index.
+    j : int
+        Zero-based second atom index.
+
+    Returns
+    -------
+    bool
+        True if either atom is within the implemented mass window around 1 u.
+    """
     return any(abs(mol.GetAtomWithIdx(n).GetMass()-1.0) <= 0.1 for n in (i, j))
 
 
@@ -132,6 +222,20 @@ def topology(mol, shake=False, electrostatics=True):
     """Convert assigned parameters without retyping atoms or assigning charges.
 
     electrostatics=False zeroes charges, for LAMMPS-style charge-free lj/cut packing.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    shake : bool
+        Enable shake when true. Default is ``False``.
+    electrostatics : bool
+        Enable electrostatics when true. Default is ``True``.
+
+    Returns
+    -------
+    str
+        GROMACS topology text with converted nonbonded and bonded parameters.
     """
     validate_molecule(mol)
     rows = ['; Generated from RadonPy parameters; nm, kJ/mol', '[ defaults ]',
@@ -184,7 +288,19 @@ def topology(mol, shake=False, electrostatics=True):
 
 
 def write_gro(mol, path, confId=0):
-    """Extended precision GRO input; stock three-decimal GRO loses force accuracy."""
+    """Write gro.
+
+    Extended precision GRO input; stock three-decimal GRO loses force accuracy.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    path : str or path-like
+        Filesystem path.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    """
     cell = mol.cell
     origin = np.array([cell.xlo, cell.ylo, cell.zlo])
     xyz = (mol.GetConformer(confId).GetPositions()-origin)/10
@@ -199,7 +315,19 @@ def write_gro(mol, path, confId=0):
 
 
 def read_g96(path):
-    """Return positions (angstrom), velocities (angstrom/fs) and orthorhombic box lengths."""
+    """Return positions (angstrom), velocities (angstrom/fs) and orthorhombic box
+    lengths.
+
+    Parameters
+    ----------
+    path : str or path-like
+        Filesystem path.
+
+    Returns
+    -------
+    tuple
+        In order: ``pos``, ``vel``, ``box``.
+    """
     blocks, section = {}, None
     for line in Path(path).read_text().splitlines():
         if line.strip() == 'END':
@@ -219,6 +347,25 @@ def read_g96(path):
 
 
 def read_xvg(path):
+    """Read numerical rows and dataset legends from a GROMACS XVG file.
+
+    Parameters
+    ----------
+    path : str or path-like
+        XVG file to read.
+
+    Returns
+    -------
+    data : numpy.ndarray
+        Numerical rows, including the first independent-variable column.
+    legends : list of str
+        One name for each remaining column, using its series number if unnamed.
+
+    Raises
+    ------
+    ValueError
+        If the file contains no numeric data.
+    """
     names, data = {}, []
     for line in Path(path).read_text().splitlines():
         match = re.match(r'@\s+s(\d+)\s+legend\s+"(.*)"', line)
@@ -233,13 +380,33 @@ def read_xvg(path):
 
 
 def unwrap_trajectory(xtc, initial, output=None, observer=None):
-    """Follow each atom's periodic image through a native trajectory.
+    """Unwrap atomic coordinates through successive periodic trajectory frames.
+
+    Follow each atom's periodic image through a native trajectory.
 
     initial: unwrapped coordinates (angstrom, GROMACS frame) at the first
     frame. Frames must be close enough that no atom moves half a box length
     between them. Optionally writes the unwrapped frames to another XTC and
     calls observer(time_ps, unwrapped_angstrom) for every frame.
     Returns the unwrapped coordinates of the last frame.
+
+    Parameters
+    ----------
+    xtc : str or path-like
+        Native XTC trajectory file.
+    initial : array_like
+        Unwrapped initial coordinates in GROMACS atom order and angstroms.
+    output : str or path-like or None
+        Optional output XTC for the unwrapped coordinates. Default is ``None``.
+    observer : callable or None
+        Optional callback receiving the time in ps and each unwrapped frame in
+        angstroms. Default is ``None``.
+
+    Returns
+    -------
+    numpy.ndarray
+        Last unwrapped frame in angstroms, or the initial coordinates for an
+        empty trajectory.
     """
     from mdtraj.formats import XTCTrajectoryFile
     previous = np.asarray(initial, dtype=float)
@@ -267,7 +434,9 @@ def unwrap_trajectory(xtc, initial, output=None, observer=None):
 
 
 class Observables:
-    """Rg, MSD and dipole from unwrapped trajectory frames, written like LAMMPS eq presets.
+    """Accumulate trajectory-derived observables for a GROMACS stage.
+
+    Rg, MSD and dipole from unwrapped trajectory frames, written like LAMMPS eq presets.
 
     LAMMPS averages every step over windows (rg_ave_length steps for
     gyration/chunk, thermo_freq for "msd com yes"); here, the trajectory
@@ -275,8 +444,22 @@ class Observables:
     MSD is relative to the stage start with the center-of-mass drift removed.
     The total dipole (e*angstrom) is the instantaneous sum of q*r over whole
     molecules, which for neutral molecules is the sum of LAMMPS dipole/chunk.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    initial : array_like
+        Initial coordinates used for displacements.
+    wf : Dynamics
+        Dynamics stage selecting observables.
+    md : MD
+        Workflow settings for output cadence.
+    elapsed : float
+        Elapsed time offset for the stage.
     """
     def __init__(self, mol, initial, wf, md, elapsed):
+        """Initialize Observables. See the class docstring for parameters."""
         from rdkit import Chem
         self.masses = np.array([a.GetMass() for a in mol.GetAtoms()])
         self.fragments = [np.asarray(f) for f in Chem.GetMolFrags(mol)]
@@ -292,6 +475,15 @@ class Observables:
         self.dipole = []
 
     def __call__(self, time_ps, xyz):
+        """Accumulate molecular observables for the supplied trajectory frame.
+
+        Parameters
+        ----------
+        time_ps : float
+            GROMACS time coordinate in picoseconds.
+        xyz : numpy.ndarray
+            Cartesian positions in angstroms.
+        """
         step = int(round((time_ps*1000-self.elapsed)/self.time_step))
         if self.charges is not None:
             self.dipole.append((step, (self.charges@xyz).tolist()))
@@ -316,6 +508,15 @@ class Observables:
                 self._msd = []
 
     def write_rg(self, path, step_offset):
+        """Write rg.
+
+        Parameters
+        ----------
+        path : str or path-like
+            Filesystem path.
+        step_offset : int
+            Step count offset carried forward from earlier stages.
+        """
         rows = ['# Time-averaged data from GROMACS trajectory frames',
                 '# TimeStep Number-of-rows', '# Row c_gyr']
         for step, values in self.rg:
@@ -328,6 +529,19 @@ ALLOWED_COMMANDS = ('comm_modify', 'neigh_modify')  # LAMMPS-only tuning, no GRO
 
 
 def _only_tuning(commands):
+    """Check whether the supplied raw input commands are permitted tuning
+    directives.
+
+    Parameters
+    ----------
+    commands : sequence of str
+        Input command lines to check.
+
+    Returns
+    -------
+    bool
+        Whether all nonempty commands belong to the supported tuning subset.
+    """
     return all(str(c).split()[0] in ALLOWED_COMMANDS for c in commands if str(c).strip())
 
 
@@ -337,7 +551,29 @@ ATM_A3_KCAL = 101325e-30*6.02214076e23/4184  # 1 atm*angstrom^3 in kcal/mol
 
 
 class Gromacs:
+    """Configure GROMACS for a compatible molecular dynamics workflow.
+
+    Supports periodic, charge-neutral GAFF-family models and compatible
+    minimization, NVE, NVT and NPT stages. NPT requires an explicit supported
+    barostat.
+
+    Parameters
+    ----------
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Executable override. None uses GROMACS_EXEC or gmx. Default is
+        ``None``.
+    **kwargs : dict
+        Reads idx (None) to select an indexed default manifest filename.
+
+    Notes
+    -----
+    Creates the work directory. Engine availability is checked when invoking
+    engine commands.
+    """
     def __init__(self, work_dir=None, solver_path=None, **kwargs):
+        """Initialize Gromacs. See the class docstring for parameters."""
         self.work_dir = str(Path(work_dir or '.').resolve())
         Path(self.work_dir).mkdir(parents=True, exist_ok=True)
         self.solver_path = str(solver_path or os.environ.get('GROMACS_EXEC', 'gmx'))
@@ -349,12 +585,51 @@ class Gromacs:
 
     @property
     def get_name(self):
+        """Return the name of this molecular dynamics backend.
+
+        Returns
+        -------
+        str
+            The string GROMACS.
+        """
         return 'GROMACS'
 
     def _path(self, name):
+        """Resolve a workflow path relative to the GROMACS work directory.
+
+        Parameters
+        ----------
+        name : str or path-like
+            Workflow file name or path.
+
+        Returns
+        -------
+        pathlib.Path
+            Absolute or workspace-relative resolved path.
+        """
         return Path(self.work_dir) / name
 
     def _command(self, args, cwd, stdin=None, mpi=0, omp=1):
+        """Run a native GROMACS command and check its status.
+
+        Parameters
+        ----------
+        args : sequence of str
+            Native GROMACS command and arguments following the executable.
+        cwd : str or path-like
+            Directory in which to run the command.
+        stdin : str or None
+            Optional standard input text. Default is ``None``.
+        mpi : int
+            Number of MPI processes requested. Default is ``0``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+
+        Returns
+        -------
+        subprocess.CompletedProcess
+            Completed GROMACS command with captured output.
+        """
         executable = shutil.which(self.solver_path)
         if executable is None:
             raise FileNotFoundError('GROMACS executable not found: %s; set GROMACS_EXEC' % self.solver_path)
@@ -373,17 +648,43 @@ class Gromacs:
         return cp
 
     def get_version(self):
+        """Read the GROMACS executable's version output.
+
+        Returns
+        -------
+        str
+            Text produced by the executable's version command.
+        """
         return self._command(['--version'], self.work_dir).stdout
 
     def make_dat(self, mol, confId=0, file_name=None, dir_name=None, velocity=True, temp=300, **kwargs):
-        """
-        Gromacs.make_dat
+        """Write the molecule snapshot used to prepare a GROMACS run.
 
         Save an exact snapshot of the parameterized molecule. Native topology
         and coordinate files are generated per stage when running.
 
-        Optional args:
-            velocity: Generate velocities at temp if any atom lacks them, like LAMMPS (boolean)
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        file_name : str or None
+            Name of the file. Default is ``None``.
+        dir_name : str or path-like or None
+            Output directory override. Default is ``None``.
+        velocity : bool
+            Generate velocities at temp if any atom lacks them, like LAMMPS.
+            Default is ``True``.
+        temp : float
+            Temperature in kelvin. Default is ``300``.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        str
+            Filename of the stored snapshot.
         """
         validate_molecule(mol)
         mol.GetConformer(confId)
@@ -397,10 +698,23 @@ class Gromacs:
         return self.dat_file
 
     def make_input(self, md, file_name=None, dir_name=None):
-        """
-        Gromacs.make_input
+        """Create a GROMACS run manifest from the MD configuration.
 
         Validate an MD object and save it as a JSON run manifest.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        file_name : str or None
+            Name of the file. Default is ``None``.
+        dir_name : str or path-like or None
+            Output directory override. Default is ``None``.
+
+        Returns
+        -------
+        str
+            Manifest filename.
         """
         self._check(md)
         if self.dat_file is None:
@@ -417,7 +731,13 @@ class Gromacs:
         return name
 
     def _check(self, md):
-        """Validate an MD object (and apply its interaction profile)."""
+        """Validate an MD object (and apply its interaction profile).
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        """
         apply_profile(md)
         if not md.pbc or md.units != 'real' or md.boundary != 'p p p':
             raise NotImplementedError('Only periodic real-unit simulations are supported')
@@ -444,13 +764,35 @@ class Gromacs:
             self._validate_workflow(wf, md)
 
     def rerun(self, md, mol, xyz, lengths, name='rerun', omp=1, gpu=0):
-        """
-        Gromacs.rerun
+        """Recompute energies on a supplied coordinate trajectory.
 
         Energies of mol at the given frames, like a LAMMPS rerun: xyz (frames x atoms x 3) and
         orthorhombic box lengths (frames x 3) in angstrom, with the interactions of md (no workflow).
         Returns one row per frame with LAMMPS thermo names (energies in kcal/mol, volume in
         angstrom^3). The run is kept in <name>.gmx under the work directory; reusing a name raises.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        xyz : array_like
+            Trajectory coordinates in angstroms.
+        lengths : array_like
+            Orthorhombic box lengths in angstroms, one row per frame.
+        name : str
+            Stem for the native rerun files. Default is ``'rerun'``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Energy and cell data converted to the backend's real-unit table
+            conventions.
         """
         self._check(md)
         if md.wf:
@@ -489,6 +831,20 @@ class Gromacs:
 
     @staticmethod
     def _validate_workflow(wf, md):
+        """Check stage options against supported GROMACS workflows.
+
+        Parameters
+        ----------
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        md : MD
+            Molecular dynamics workflow configuration.
+
+        Notes
+        -----
+        Pressure coupling requires an explicit supported barostat. Anisotropic
+        coupling requires Parrinello-Rahman.
+        """
         if wf.type == 'minimize':
             if wf.min_style not in ('cg', 'sd'):
                 raise NotImplementedError('GROMACS minimization supports cg and sd')
@@ -552,6 +908,26 @@ class Gromacs:
 
     @staticmethod
     def _mdp(md, wf, mol, elapsed, gpu=False):
+        """Translate workflow settings into a native GROMACS parameter file.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        elapsed : float
+            Time offset from earlier stages of the run.
+        gpu : int
+            GPU count requested from the backend. Default is ``False``.
+
+        Returns
+        -------
+        str
+            Native GROMACS parameter text.
+        """
         apply_profile(md)
         portable = md.interaction_profile == 'portable'
         switched = md.pair_style == 'lj/charmm/coul/long'
@@ -664,6 +1040,20 @@ class Gromacs:
 
     @staticmethod
     def _frame_stride(md, wf):
+        """Determine the trajectory sampling interval for a workflow stage.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+
+        Returns
+        -------
+        int
+            Result of the operation.
+        """
         stride = md.dump_freq
         if getattr(wf, 'msd', False) or getattr(wf, 'dipole', False):
             stride = np.gcd(stride, md.thermo_freq)
@@ -673,17 +1063,44 @@ class Gromacs:
 
     def exec(self, input_file=None, output_file=None, omp=1, mpi=0, gpu=0,
              return_cmd=False, intel='off', opt='off', resume=False):
-        """
-        Gromacs.exec
+        """Execute stages from a GROMACS run manifest.
 
-        Run the stages of a manifest. A single point follows a final (or
-        absent) minimization to provide forces. With resume=True, completed
-        stages are reused and an interrupted stage continues from its
-        checkpoint; the manifest, molecule snapshot and gpu must be unchanged.
-        gpu=1 offloads to one GPU with GPU numerics (see _mdp): PME order 4,
-        a buffered pair list, and coupling every 10 steps; use a
-        mixed-precision build. gpu=0 keeps the exact CPU reference numerics.
-        Returns a CompletedProcess or raises on failure.
+        Parameters
+        ----------
+        input_file : str or None
+            Path to the manifest, relative to the working directory if needed.
+            Default is ``None``.
+        output_file : str or None
+            Compatibility parameter. Native stages use their own output paths.
+            Default is ``None``.
+        omp : int
+            OpenMP threads passed to the engine. Default is ``1``.
+        mpi : int
+            MPI rank setting forwarded to engine commands. Default is ``0``.
+        gpu : {0, 1}
+            GPU offload disabled or enabled for one GPU. Default is ``0``.
+        return_cmd : bool
+            Unsupported in the GROMACS backend. Default is ``False``.
+        intel : str
+            LAMMPS compatibility parameter, unused by GROMACS. Default is
+            ``'off'``.
+        opt : str
+            LAMMPS compatibility parameter, unused by GROMACS. Default is
+            ``'off'``.
+        resume : bool
+            Reuse completed stages and continue an interrupted stage using its
+            checkpoint. Default is ``False``.
+
+        Returns
+        -------
+        subprocess.CompletedProcess
+            Completion status of the GROMACS workflow.
+
+        Notes
+        -----
+        Resume requires the same manifest, source molecule snapshot, and GPU
+        selection. GPU execution changes the PME order, neighbor buffering, and
+        coupling cadence.
         """
         if gpu not in (0, 1):
             raise NotImplementedError('The GROMACS backend supports zero or one GPU')
@@ -810,7 +1227,30 @@ class Gromacs:
         return subprocess.CompletedProcess([self.solver_path, 'mdrun'], 0)
 
     def _final_state(self, stage, mol, cid, wf, md, elapsed, step_offset):
-        """Copy the final native state into mol, preserving unwrapped coordinates."""
+        """Copy the final native state into mol, preserving unwrapped coordinates.
+
+        Parameters
+        ----------
+        stage : pathlib.Path
+            Directory for native files associated with one stage.
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        cid : int
+            RDKit conformer ID.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        md : MD
+            Molecular dynamics workflow configuration.
+        elapsed : float
+            Time offset from earlier stages of the run.
+        step_offset : int
+            Step count offset carried forward from earlier stages.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule after the operation.
+        """
         xyz, vel, lengths = read_g96(stage/'final.g96')
         origin = np.array([mol.cell.xlo, mol.cell.ylo, mol.cell.zlo])
         initial = mol.GetConformer(cid).GetPositions()-origin
@@ -845,7 +1285,20 @@ class Gromacs:
 
     @staticmethod
     def _concatenate(xtcs, output, origin, dump_freq):
-        """Write one unwrapped trajectory in RadonPy coordinates, dropping repeated stage boundaries."""
+        """Write one unwrapped trajectory in RadonPy coordinates, dropping
+        repeated stage boundaries.
+
+        Parameters
+        ----------
+        xtcs : sequence of path-like
+            Stage XTC files in run order.
+        output : str or path-like
+            Path of the joined XTC trajectory.
+        origin : float
+            Time origin used to rebase the concatenated trajectory.
+        dump_freq : int
+            Frame output interval in integration steps.
+        """
         from mdtraj.formats import XTCTrajectoryFile
         last_time = -np.inf
         with XTCTrajectoryFile(output, 'w') as writer:
@@ -862,6 +1315,27 @@ class Gromacs:
                             last_time = time[keep][-1]
 
     def _energy_frame(self, stage, mol, wf, elapsed, step_offset):
+        """Convert native output energies and cell data to real-unit thermo
+        columns.
+
+        Parameters
+        ----------
+        stage : pathlib.Path
+            Directory for native files associated with one stage.
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        elapsed : float
+            Time offset from earlier stages of the run.
+        step_offset : int
+            Step count offset carried forward from earlier stages.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Thermodynamic samples in RadonPy's expected units and field names.
+        """
         if not (stage/'energy.xvg').exists() or not (stage/'completed.json').exists():
             menu = self._command(['energy', '-f', 'run.edr', '-o', 'energy.xvg', '-dp'],
                                  stage, stdin='Potential\n0\n').stdout
@@ -904,6 +1378,24 @@ class Gromacs:
 
     @staticmethod
     def _add_observables(frame, stage, step_offset, wf):
+        """Add observables.
+
+        Parameters
+        ----------
+        frame : pandas.DataFrame
+            Thermo table for the stage.
+        stage : pathlib.Path
+            Directory for native files associated with one stage.
+        step_offset : int
+            Step count offset carried forward from earlier stages.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+
+        Returns
+        -------
+        pandas.DataFrame
+            Thermo table with the available observable columns.
+        """
         if (stage/'msd.json').exists():
             # As LAMMPS prints f_msd: zero before the first window, then the last window average.
             msd = dict((int(k)+step_offset, v) for k, v in json.loads((stage/'msd.json').read_text()))
@@ -920,7 +1412,19 @@ class Gromacs:
         return frame
 
     def read_traj_simple(self, filename):
-        """Return unwrapped/wrapped coordinates, cell, velocity and force, like LAMMPS."""
+        """Return unwrapped/wrapped coordinates, cell, velocity and force, like
+        LAMMPS.
+
+        Parameters
+        ----------
+        filename : str
+            Path of the file.
+
+        Returns
+        -------
+        tuple
+            Result of the operation.
+        """
         with np.load(str(filename)+'.npz') as data:
             return tuple(data[k].copy() for k in ('unwrapped', 'wrapped', 'cell', 'velocity', 'force'))
 
@@ -928,11 +1432,54 @@ class Gromacs:
 
     def run(self, md, mol=None, confId=0, input_file=None, output_file=None, last_data=None,
             last_str=None, omp=1, mpi=0, gpu=0, intel='off', opt='off', resume=False):
-        """
-        Gromacs.run
+        """Run or resume a workflow and recover the final conformer.
 
-        Run a manifest and copy the final coordinates, velocities and cell of
-        confId into mol. With resume=True, continue the existing manifest.
+        Parameters
+        ----------
+        md : MD
+            Periodic real-unit workflow with settings supported by the GROMACS
+            backend.
+        mol : rdkit.Chem.Mol
+            Molecule with the selected conformer, a supported periodic cell, and
+            backend-compatible force-field parameters and partial charges. Supply
+            the molecule even when resuming, since the final state is applied to
+            it in place. The signature default is ``None``.
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        input_file : str or None
+            Path used for input file. Default is ``None``.
+        output_file : str or None
+            Path used for output file. Default is ``None``.
+        last_data : str or None
+            Final data pathname override written into md. Default is ``None``.
+        last_str : str or None
+            Final state pathname override written into md. Default is ``None``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``0``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'off'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'off'``.
+        resume : bool
+            Continue the existing manifest instead of preparing a new one.
+            Default is ``False``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule copied during periodic recentering after the final state
+            is applied.
+
+        Notes
+        -----
+        Writes input snapshots and native stage files for new runs. Final
+        coordinates and cell lengths use angstroms. Velocities are stored in
+        Å/fs.
         """
         if last_data:
             md.write_data = last_data
@@ -956,7 +1503,21 @@ class Gromacs:
 
 
 def _pressure_axes(wf):
-    """Per-axis (start, stop, damping) pressures of an anisotropic NPT stage as LAMMPS writes them, or None."""
+    """Determine active pressure-coupling axes for a workflow.
+
+    Per-axis (start, stop, damping) pressures of an anisotropic NPT stage as LAMMPS writes them, or None.
+
+    Parameters
+    ----------
+    wf : Dynamics or Minimize
+        Stage of the MD workflow being configured.
+
+    Returns
+    -------
+    dict or None
+        Axis keys with start pressure, stop pressure, and damping time tuples.
+        None indicates scalar coupling or no explicit axes.
+    """
     if wf.ensemble != 'npt':
         return None
     if not wf.p_aniso:
@@ -971,7 +1532,20 @@ def _pressure_axes(wf):
 
 
 def _efield(wf):
-    """Electric field components (V/angstrom) by axis, as LAMMPS make_input_efield applies them."""
+    """Translate the field configuration into Cartesian component settings.
+
+    Electric field components (V/angstrom) by axis, as LAMMPS make_input_efield applies them.
+
+    Parameters
+    ----------
+    wf : Dynamics or Minimize
+        Stage of the MD workflow being configured.
+
+    Returns
+    -------
+    dict
+        Native GROMACS electric-field options by active component.
+    """
     if wf.efield_axis not in ('x', 'y', 'z', 'xy', 'xz', 'yz', 'xyz'):
         raise ValueError('Unknown electric field axis: %s' % wf.efield_axis)
     field = {axis: wf.efield_value for axis in wf.efield_axis}
@@ -985,17 +1559,63 @@ def _efield(wf):
 
 
 def _is_temperature(value, allow_none=False):
+    """Test for temperature.
+
+    Parameters
+    ----------
+    value : int, float or None
+        Temperature candidate. A boolean is rejected.
+    allow_none : bool
+        Enable allow none when true. Default is ``False``.
+
+    Returns
+    -------
+    bool
+        Whether the value passes the implemented temperature check.
+    """
     if value is None:
         return allow_none
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
 
 
 class Analyze(lammps.Analyze):
-    """Read GROMACS results into the LAMMPS analysis interface."""
+    """Read GROMACS adapter logs using the shared MD analysis interface.
+
+    Read GROMACS results into the LAMMPS analysis interface.
+
+    See ``lammps.Analyze`` for inherited methods and constructor parameters.
+    """
     def read_log(self, log_file, ignore_log=None):
+        """Read log.
+
+        Parameters
+        ----------
+        log_file : str or path-like or None
+            Path to the thermodynamic log.
+        ignore_log : sequence of str or None
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``None``.
+
+        Returns
+        -------
+        list of pandas.DataFrame
+            One data table per adapter log frame group, indexed by Step.
+        """
         self.metadata = json.loads(Path(str(log_file)+'.gmx.json').read_text())
         return [pd.DataFrame(frame).set_index('Step') for frame in self.metadata['frames']]
 
     def get_partial_charges(self, dat_file=None):
+        """Return partial charges.
+
+        Parameters
+        ----------
+        dat_file : str or None
+            Path used for dat file. Default is ``None``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Atomic partial charges in topology order from the stored metadata.
+        """
         self.charges = np.asarray(self.metadata['charges'])
         return self.charges

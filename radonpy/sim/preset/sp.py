@@ -6,6 +6,9 @@
 # sim.preset.sp module
 # ******************************************************************************
 
+"""Estimate cohesive energy density and solubility parameters from simulation
+output.
+"""
 import os
 import glob
 import json
@@ -34,15 +37,41 @@ IGNORE_LOG = ['WARNING: Compute pe/mol/tally only called from pair style',
 
 
 class SPMD(preset.Preset):
+    """Configure the trajectory rerun and analysis used to estimate solubility
+    parameters.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index of the equilibrium trajectory. None selects the final available
+        index. Default is ``None``.
+    sp_dir : str
+        Subdirectory created to hold solubility rerun files. Default is
+        ``'sp_calc'``.
+    solver : {'lammps', 'gromacs'}
+        Backend name, normalized to lowercase. Default is ``'lammps'``.
+    interaction_profile : {None, 'portable'}
+        Nonbonded interaction profile applied to the MD workflow. Default is
+        ``None``.
+    **kwargs : dict
+        Forwarded to Preset for force-field and path settings. This preset also
+        reads in_file, dat_file, log_file, dump_file, xtc_file, rg_file,
+        last_str, last_data, pickle_file, and json_file, defaulting to indexed
+        files under sp_dir.
+    """
     def __init__(self, mol, prefix='', work_dir=None, save_dir=None, solver_path=None, idx=None, sp_dir='sp_calc',
                  solver='lammps', interaction_profile=None, **kwargs):
-        """
-        SPMD class create input file for sp value calculation
-
-        Optional args:
-            solver: lammps or gromacs (str)
-            interaction_profile: None (RadonPy defaults) or 'portable' (str, for development and validation)
-        """
+        """Initialize SPMD. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.solver = solver.lower()
         self.interaction_profile = interaction_profile
@@ -64,6 +93,34 @@ class SPMD(preset.Preset):
 
     def rerun(self, temp=300.0, press=1.0, step=5000000, **kwargs):
 
+        """Build the LAMMPS energy-decomposition rerun workflow.
+
+        Parameters
+        ----------
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        step : int
+            Integration step count recorded on the nominal NPT stage. Default
+            is ``5000000``.
+        **kwargs : dict
+            Use log_file and dat_file to override rerun paths and last_str and
+            last_data for final outputs. Extra settings are passed to
+            MD.add_md.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        Adds energy terms from pair tally and reciprocal-space group
+        calculations for the first min(number of molecules, 31) molecule IDs.
+        Replays the indexed equilibrium dump. This method prepares input
+        settings.
+        """
         p_dump = 1000
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
@@ -101,6 +158,22 @@ class SPMD(preset.Preset):
 
     def analyze(self, ignore_log=IGNORE_LOG, **kwargs):
 
+        """Construct the backend-specific solubility analyzer.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log messages to exclude while reading the output. Default is
+            ``IGNORE_LOG``.
+        **kwargs : dict
+            Forwarded to the selected analyzer. n_molecules defaults to the
+            total number counted in the preset molecule.
+
+        Returns
+        -------
+        SPMD_analyze or SPMD_analyze_gromacs
+            Analyzer configured for the log and total molecule count.
+        """
         analyzer = SPMD_analyze if self.solver == 'lammps' else SPMD_analyze_gromacs
 
         kwargs.setdefault(
@@ -117,11 +190,27 @@ class SPMD(preset.Preset):
 
 
 class SPMD_analysis:
-    '''
+    """Hold solubility-analysis settings for a trajectory log.
+
     Solubility parameter from the thermo data of either engine (see SPMD_analyze and SPMD_analyze_gromacs).
-    '''
+
+    Parameters
+    ----------
+    log_file : str or None
+        Path of the thermo log. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    ignore_log : sequence of str
+        Log messages to exclude when the backend parses the log. Default is
+        ``IGNORE_LOG``.
+    n_molecules : int or None
+        Total number of molecules in the periodic system. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``super().__init__``.
+    """
     def __init__(self, log_file=None, save_dir=None,
                  ignore_log=IGNORE_LOG, n_molecules=None, **kwargs):
+        """Initialize SPMD_analysis. See the class docstring for parameters."""
         super().__init__(log_file=log_file, ignore_log=ignore_log, **kwargs)
         self.save_dir = save_dir
         self.n_molecules = n_molecules
@@ -130,11 +219,61 @@ class SPMD_analysis:
 
     def Solubility_Parameter(self, init=2000, last=None, width=2000, f_width=2000, conv_a=1.0, conv_b=0.0, n_molecules=None,
                              printout=False, save=None):
-        """
-        Solubility_Paremeter class calculates SP_total, SP_vdw, SP_ele, SP_ele_short, SP_ele_long
-        
-        This analysis use data of 31 molecules when the number of molecules are more than 31.
-        
+        """Calculate frame-averaged cohesive energy density and solubility
+        parameters.
+
+        Parameters
+        ----------
+        init : int
+            Start of the positional frame slice, inclusive. Negative indices
+            count from the end. Default is ``2000``.
+        last : int or None
+            End of the positional frame slice, exclusive. None includes the
+            final frame. Default is ``None``.
+        width : int
+            Rolling mean and uncertainty window used for figures, in frames.
+            Default is ``2000``.
+        f_width : int
+            Compatibility argument unused in the calculation. Default is
+            ``2000``.
+        conv_a : float
+            Compatibility argument unused in the calculation. Default is
+            ``1.0``.
+        conv_b : float
+            Compatibility argument unused in the calculation. Default is
+            ``0.0``.
+        n_molecules : int or None
+            Total molecule count. None uses the analyzer's stored count. The
+            implementation converts the value with int before checking
+            positivity. Default is ``None``.
+        printout : bool
+            Compatibility argument unused by the plotting implementation.
+            Default is ``False``.
+        save : object
+            Compatibility argument unused by the plotting implementation.
+            Default is ``None``.
+
+        Returns
+        -------
+        dict
+            ``sp_ced`` is in J/cm³. ``sp_total``, ``sp_vdw``, ``sp_ele``,
+            ``sp_ele_short``, and ``sp_ele_long`` are in MPa**0.5.
+
+        Raises
+        ------
+        ValueError
+            If the analysis slice is empty, sampled energies are nonfinite, the three intramolecular feature groups differ in count, or the sample size disagrees with the total molecule count.
+
+        Notes
+        -----
+        For each frame, average the intramolecular terms over the sampled
+        molecules. Normalize total-system energy and volume by the full count.
+        The sample must contain min(total count, 31) molecules, so the
+        intramolecular contribution uses every molecule in systems of at most
+        31 and a subset in larger systems. Average the framewise cohesive
+        energy densities and square roots over the requested slice. A negative
+        density component can produce NaN in its square-root term. Writes six
+        PNG figures to save_dir regardless of the save and printout arguments.
         """
         
         # Intramolecule_energy
@@ -345,22 +484,51 @@ class SPMD_analysis:
 
 
 class SPMD_analyze(SPMD_analysis, lammps.Analyze):
-    '''
-    SPMD_analyze class reads and analyzes log files. 
-    '''
+    """Combine solubility calculations with the LAMMPS log parser.
+
+    SPMD_analyze class reads and analyzes log files.
+
+    See ``SPMD_analysis``, ``lammps.Analyze`` for inherited methods and
+    constructor parameters.
+    """
 
 
 class SPMD_analyze_gromacs(SPMD_analysis, gromacs.Analyze):
-    '''
+    """Combine solubility calculations with the GROMACS log parser.
+
     SPMD analysis of GROMACS reruns; same calculation as SPMD_analyze.
-    '''
+
+    See ``SPMD_analysis``, ``gromacs.Analyze`` for inherited methods and
+    constructor parameters.
+    """
 
 
 class Rerun(SPMD):
+    """Run energy decomposition on a saved equilibrium trajectory.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    idx : int or None
+        Index used to select or name the corresponding simulation output.
+        Default is ``None``.
+    sp_dir : str
+        Path used for sp dir. Default is ``'sp_calc'``.
+    **kwargs : dict
+        Read here: ``in_file``, ``dat_file``, ``log_file``, ``dump_file``
+        (default ``None``), ``xtc_file`` (default ``None``), ``rg_file``
+        (default ``None``), ``last_str`` (default ``None``), ``last_data``
+        (default ``None``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, solver_path=None, idx=None, sp_dir='sp_calc', **kwargs):
-        """
-        Rerun class
-        """
+        """Initialize Rerun. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, solver_path=solver_path, idx=idx, sp_dir=sp_dir, **kwargs)
 
         self.in_file = kwargs.get('in_file', os.path.join(sp_dir, '%ssp_rerun_%i.in' % (self.prefix, self.idx)))
@@ -375,27 +543,53 @@ class Rerun(SPMD):
 
     def exec(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, intel=None, opt='auto', *,
              analysis_kwargs=None, **kwargs): # intel needs to be None.
-        """
-        preset.eq.Additional.exec
+        """Rerun an equilibrium trajectory and calculate solubility parameters.
 
-        Execution of additional SPMD 
+        Parameters
+        ----------
+        confId : int
+            Target conformer ID. Default is ``0``.
+        temp : float
+            Temperature(float, K). Default is ``300.0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        eq_step : float
+            Multiplier of one million for the LAMMPS stage step setting.
+            Default is ``5``.
+        omp : int
+            Number of threads of OpenMP. Default is ``1``.
+        mpi : int
+            Number of MPI process. Default is ``1``.
+        gpu : int
+            Number of GPU. Default is ``0``.
+        intel : str or None
+            Intel accelerator selection for the LAMMPS path. Default is
+            ``None``.
+        opt : str
+            OPT accelerator selection for the LAMMPS path. Default is
+            ``'auto'``.
+        analysis_kwargs : dict or None
+            Keyword-only options passed to Solubility_Parameter. Set init and
+            last for a short trajectory if its default analysis window is
+            empty.
+        **kwargs : dict
+            Forwarded to SPMD.rerun only on the LAMMPS path. See that method
+            for path and stage overrides.
 
-        Args:
-            mol: RDKit Mol object
-        
-        Optional args:
-            confId: Target conformer ID (int)
-            temp: Temperature(float, K)
-            press: Pressure (float, g/cm**3)
-            omp: Number of threads of OpenMP (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPU (int)
-            analysis_kwargs: Optional dict of keyword arguments
-                passed to Solubility_Parameter(), such as
-                init, last, and width. Defaults to None.
+        Returns
+        -------
+        mol : rdkit.Chem.Mol
+            Stored preset molecule, updated from the output on the LAMMPS path.
+        data : dict
+            Preset data updated with the cohesive energy density and solubility
+            parameter results.
 
-        Returns:
-            RDKit Mol object
+        Notes
+        -----
+        LAMMPS writes input data and replays the indexed dump. If KOKKOS would
+        be selected, the rerun disables it so CPU pair-force callbacks are
+        available. The GROMACS path uses the indexed XTC and forwards omp, gpu,
+        and analysis_kwargs.
         """
 
         if self.solver != 'lammps':
@@ -424,18 +618,34 @@ class Rerun(SPMD):
 
 
     def exec_gromacs(self, omp=1, gpu=0, *, analysis_kwargs=None):
-        """
-        The energy decomposition of exec with GROMACS reruns of the eq trajectory (eq<idx>.xtc)
+        """Rerun the saved XTC trajectory using GROMACS energy decomposition.
 
-        A rerun of the whole system gives E_vdwl, E_coul and E_long; a rerun of each molecule alone in
-        the same boxes (the other atoms without charges or LJ) gives its intramolecular vdW, short-range
-        and reciprocal-space Coulomb energies, including its periodic images, as LAMMPS pe/mol/tally and
-        group/group kspace do. Like LAMMPS, at most 31 molecules are decomposed. The frames are those of
-        the XTC trajectory (0.001 nm precision).
+        Parameters
+        ----------
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        analysis_kwargs : dict or None
+            Keyword-only options passed to Solubility_Parameter. Set init and
+            last for a short trajectory if its default analysis window is
+            empty.
 
-        analysis_kwargs: Optional dict of keyword arguments
-            passed to Solubility_Parameter(), such as
-            init, last, and width. Defaults to None.
+        Returns
+        -------
+        mol : rdkit.Chem.Mol
+            Stored input molecule, without replacing its coordinates from the
+            rerun.
+        data : dict
+            Preset data updated with the solubility analysis results.
+
+        Notes
+        -----
+        Uses MDTraj to read eq<idx>.xtc. Runs the whole system and up to the
+        first 31 fragments in the original boxes. In each fragment rerun,
+        charges and Lennard-Jones epsilon values of other atoms are zeroed. The
+        frame table, converted to the LAMMPS-compatible analysis format, is
+        written to the log path with a .gmx.json suffix.
         """
         from mdtraj.formats import XTCTrajectoryFile
         dt1 = datetime.datetime.now()
@@ -469,11 +679,48 @@ class Rerun(SPMD):
 
 
     def get_solver(self):
+        """Return the configured solubility-rerun backend.
+
+        Returns
+        -------
+        lammps.LAMMPS or gromacs.Gromacs
+            Runner using the preset's paths.
+        """
         return MD_solver(md_solver=self.solver, work_dir=self.work_dir, solver_path=self.solver_path)
 
 
     def make_lammps_input(self, confId=0, temp=300.0, press=1.0, eq_step=5, omp=1, mpi=1, gpu=0, **kwargs):
 
+        """Write LAMMPS data and input files for the solubility rerun.
+
+        Parameters
+        ----------
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        eq_step : float
+            Multiplier of one million for the nominal stage length. Default is
+            ``5``.
+        omp : int
+            Accepted by the signature and unused by input generation. Default
+            is ``1``.
+        mpi : int
+            Accepted by the signature and unused by input generation. Default
+            is ``1``.
+        gpu : int
+            Accepted by the signature and unused by input generation. Default
+            is ``0``.
+        **kwargs : dict
+            Forwarded to SPMD.rerun.
+
+        Returns
+        -------
+        bool
+            True after the input writers return.
+        """
         lmp = lammps.LAMMPS(work_dir=self.work_dir, solver_path=self.solver_path)
         lmp.make_dat(self.mol, file_name=self.dat_file, confId=confId)
 

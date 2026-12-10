@@ -1,0 +1,35 @@
+# Resolved and tested with Python 3.12 from docs/requirements.in.
+# See docs/README.md for the update procedure.
+alabaster==1.0.0
+astroid==4.4.1
+babel==2.19.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+colorama==0.4.6 ; sys_platform == "win32"
+docutils==0.22.4
+idna==3.21
+imagesize==2.0.1
+Jinja2==3.1.6
+markdown-it-py==4.3.0
+MarkupSafe==3.0.4
+mdit-py-plugins==0.7.0
+mdurl==0.1.2
+myst-parser==5.2.0
+numpydoc==1.11.0
+packaging==26.4
+Pygments==2.21.0
+PyYAML==6.0.4
+requests==2.34.2
+roman-numerals==4.1.0
+snowballstemmer==3.2.1
+Sphinx==9.1.1
+sphinx-autoapi==3.9.0
+sphinx_rtd_theme==3.1.0
+sphinxcontrib-applehelp==2.0.0
+sphinxcontrib-devhelp==2.0.0
+sphinxcontrib-htmlhelp==2.1.0
+sphinxcontrib-jquery==4.1
+sphinxcontrib-jsmath==2.0.0
+sphinxcontrib-qthelp==2.0.0
+sphinxcontrib-serializinghtml==2.0.0
+urllib3==2.8.0

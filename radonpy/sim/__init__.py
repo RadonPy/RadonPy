@@ -6,6 +6,7 @@
 # RadonPy Sim.__init__
 # ******************************************************************************
 
+"""Collect molecular dynamics, quantum chemistry, and simulation I/O interfaces."""
 from . import md
 from .lammps import LAMMPS
 

@@ -5,28 +5,47 @@
 # ******************************************************************************
 # sim.profiles module
 # ******************************************************************************
-"""Interaction profiles shared by MD backends.
+"""Share interaction-model profiles between molecular dynamics backends.
 
-None (the default) is RadonPy's model in every engine: LAMMPS lj/charmm/coul/long
-(LJ energy switch between cutoff_in and cutoff_out) with PPPM at
-kspace_style_accuracy; GROMACS approximates it with a potential switch over the
-same range (a different switching polynomial) and PME at the same tolerance.
-
-'portable' is for development and validation: a model both engines evaluate
-identically, with tight PPPM/PME accuracy, used by the parity tests and the
-engine comparisons.
+Notes
+-----
+The default uses LAMMPS CHARMM Lennard-Jones energy switching with PPPM.
+GROMACS uses a potential switch with a different switching polynomial and PME
+at the same requested tolerance. The portable profile is intended for comparing
+a common interaction model across engines.
 """
 
 PROFILES = (None, 'portable')
 
 
 def apply_profile(md):
-    """Overwrite the nonbonded settings of an MD object with its declared profile.
+    """Apply the declared interaction profile to the MD object in place.
 
-    portable: LJ cut off at 12 angstrom without shift, switch or tail
-    correction, arithmetic mixing, AMBER 1-4 scaling and long-range Coulomb
-    with a tight PPPM/PME accuracy. It can be evaluated identically by LAMMPS
-    and GROMACS.
+    Parameters
+    ----------
+    md : MD
+        Workflow with nonbonded settings and an optional interaction_profile
+        attribute.
+
+    Returns
+    -------
+    MD
+        The same configuration after profile processing.
+
+    Raises
+    ------
+    ValueError
+        If the profile name is unknown.
+    NotImplementedError
+        If the portable profile is used without a periodic cell.
+
+    Notes
+    -----
+    None preserves the existing settings. Portable uses a 12 Å cutoff without
+    shift, switch, or tail correction, arithmetic mixing, AMBER 1–4 scaling,
+    and tight PPPM/PME tolerance. A packing workflow using lj/cut retains its
+    short-range pair style and cutoff settings. Numerical equality across
+    engines also depends on discretization and engine options.
     """
     profile = getattr(md, 'interaction_profile', None)
     if profile not in PROFILES:

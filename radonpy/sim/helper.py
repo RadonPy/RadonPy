@@ -6,6 +6,7 @@
 # sim.helper module
 # ******************************************************************************
 
+"""Manage pipeline settings, intermediate molecules, and result files."""
 import os
 import re
 import datetime
@@ -23,6 +24,18 @@ __version__ = '1.0b2'
 
 
 def get_version():
+    """Collect runtime and solver versions.
+
+    Returns
+    -------
+    dict
+        Version values keyed by Python_ver, RadonPy_ver, RDKit_ver, Psi4_ver,
+        and LAMMPS_ver. Unavailable Psi4 or LAMMPS yields None.
+
+    Notes
+    -----
+    May probe the LAMMPS executable.
+    """
     from ..__init__ import __version__ as radonpy_ver
 
     try:
@@ -47,9 +60,24 @@ def get_version():
 
 
 class Pipeline_Helper():
+    """Store simulation pipeline settings and material metadata.
+
+    Parameters
+    ----------
+    read_csv : str or None
+        Optional results CSV to load at initialization. Default is ``None``.
+    load_monomer : bool
+        Load the configured monomer data on initialization. Default is
+        ``False``.
+    **kwargs : dict
+        Overrides keyed by pipeline settings. The constructor updates its data
+        mapping and uses directory and identifier fields to configure working,
+        saved, and shared data paths.
+    """
     def __init__(self, read_csv=None, load_monomer=False, **kwargs):
 
         # Set default values
+        """Initialize Pipeline_Helper. See the class docstring for parameters."""
         self.data = {
             'DBID': os.environ.get('RadonPy_DBID'),
             'monomer_ID': None,
@@ -260,6 +288,16 @@ class Pipeline_Helper():
 
 
     def read_csv(self, file='results.csv', overwrite=True):
+        """Read a results CSV into pipeline metadata.
+
+        Parameters
+        ----------
+        file : str or path-like
+            File path used by the reader or writer. Default is
+            ``'results.csv'``.
+        overwrite : bool
+            Enable overwrite when true. Default is ``True``.
+        """
         if not os.path.isfile(os.path.join(self.save_dir, file)):
             utils.radon_print('Cannot find monomer data.', level=3)
 
@@ -313,6 +351,14 @@ class Pipeline_Helper():
 
 
     def to_csv(self, file='results.csv'):
+        """Write the current pipeline metadata to a results CSV.
+
+        Parameters
+        ----------
+        file : str or path-like
+            File path used by the reader or writer. Default is
+            ``'results.csv'``.
+        """
         now = datetime.datetime.now()
         self.data['date'] = '%04i-%02i-%02i-%02i-%02i-%02i' % (now.year, now.month, now.day, now.hour, now.minute, now.second)
 
@@ -325,6 +371,17 @@ class Pipeline_Helper():
 
 
     def read_monomer_csv(self, idx, file, overwrite=True):
+        """Read a CSV into metadata for a monomer slot.
+
+        Parameters
+        ----------
+        idx : int
+            Monomer slot index used for filenames and metadata.
+        file : str or path-like
+            File path used by the reader or writer.
+        overwrite : bool
+            Enable overwrite when true. Default is ``True``.
+        """
         monomer_df = pd.read_csv(os.path.join(self.monomer_dir, file), index_col=0)
         mon_data = {'monomer_ID': monomer_df.index.tolist()[0], **monomer_df.iloc[0].to_dict()}
 
@@ -343,6 +400,15 @@ class Pipeline_Helper():
 
 
     def to_monomer_csv(self, idx, file=None):
+        """Write the metadata for one monomer slot as a CSV.
+
+        Parameters
+        ----------
+        idx : int
+            Monomer slot index used for filenames and metadata.
+        file : str or path-like or None
+            File path used by the reader or writer. Default is ``None``.
+        """
         now = datetime.datetime.now()
         self.monomer_data[idx]['date'] = '%04i-%02i-%02i-%02i-%02i-%02i' % (now.year, now.month, now.day, now.hour, now.minute, now.second)
 
@@ -365,10 +431,26 @@ class Pipeline_Helper():
 
 
     def update(self, **kwargs):
+        """Merge supplied fields into pipeline metadata.
+
+        Parameters
+        ----------
+        **kwargs : dict
+            Pipeline fields to merge into the existing data mapping.
+        """
         self.data.update(kwargs)
 
 
     def update_monomer(self, idx, **kwargs):
+        """Merge metadata fields for one monomer slot.
+
+        Parameters
+        ----------
+        idx : int
+            Monomer slot index.
+        **kwargs : dict
+            Monomer fields to merge into the selected slot.
+        """
         self.monomer_data[idx].update(kwargs)
         for k in kwargs.keys():
             if k == 'monomer_ID':
@@ -380,6 +462,17 @@ class Pipeline_Helper():
 
 
     def monomer_pickle_dump(self, mol, idx, file=None):
+        """Write a monomer molecule to a pickle file.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        idx : int
+            Monomer slot index used for filenames and metadata.
+        file : str or path-like or None
+            File path used by the reader or writer. Default is ``None``.
+        """
         if file is None:
             if self.data['monomer_ID']:
                 file = 'monomer_%s.pickle' % self.monomer_data[idx]['monomer_ID']
@@ -397,6 +490,7 @@ class Pipeline_Helper():
     def load_monomer_data(self):
 
         # Load monomer_data.csv file
+        """Load the configured monomer metadata and molecules."""
         if self.data['monomer_dir'] and self.data['monomer_ID']:
             for i, mid in enumerate(self.monomer_id):
                 self.read_monomer_csv(i, 'monomer_%s_data.csv' % mid)
@@ -432,6 +526,22 @@ class Pipeline_Helper():
 
 
     def restore(self, mod='eq', **kwargs):
+        """Recover a molecule using the named preset's restore function.
+
+        Parameters
+        ----------
+        mod : str
+            Preset module name used for the restore lookup. Default is
+            ``'eq'``.
+        **kwargs : dict
+            Forwarded to ``m.restore``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Restored molecule when the selected module exposes its restore
+            routine.
+        """
         if hasattr(self.preset, mod):
             m = getattr(self.preset, mod)
             if hasattr(m, 'restore'):
@@ -442,7 +552,19 @@ class Pipeline_Helper():
 
 
 class IO_Helper():
+    """Read and write monomer and simulation data in pipeline directories.
+
+    Parameters
+    ----------
+    work_dir : str or None
+        Directory for working files.
+    save_dir : str or None
+        Directory for saved results.
+    share_dir : sequence of str
+        Additional directories searched for monomer data. Default is ``[]``.
+    """
     def __init__(self, work_dir, save_dir, share_dir=[]):
+        """Initialize IO_Helper. See the class docstring for parameters."""
         self.work_dir = work_dir
         self.save_dir = save_dir
         if type(share_dir) is not list:
@@ -450,6 +572,24 @@ class IO_Helper():
         self.share_dir = share_dir
 
     def update_monomer_data(self, update_dict, data_dict, monomer_dict, monomer_idx=0):
+        """Update monomer data.
+
+        Parameters
+        ----------
+        update_dict : dict
+            Monomer metadata values to apply.
+        data_dict : dict
+            Pipeline metadata keyed by field name.
+        monomer_dict : dict
+            Stored metadata for a monomer.
+        monomer_idx : int
+            Index of the monomer in the pipeline input. Default is ``0``.
+
+        Returns
+        -------
+        tuple
+            In order: ``data_dict``, ``monomer_dict``.
+        """
         monomer_dict.update(update_dict)
         monomer_df = pd.DataFrame(monomer_dict, index=[0])
         if data_dict.get('monomer_ID'):
@@ -468,6 +608,20 @@ class IO_Helper():
 
 
     def load_monomer_csv(self, share_dir=[], data_dict={}):
+        """Load monomer csv.
+
+        Parameters
+        ----------
+        share_dir : list
+            Path used for share dir. Default is ``[]``.
+        data_dict : dict
+            Pipeline metadata keyed by field name. Default is ``{}``.
+
+        Returns
+        -------
+        dict
+            Metadata after loading the available monomer CSV records.
+        """
         if type(share_dir) is not list:
             share_dir = [share_dir]
         share_dir = [self.save_dir, self.work_dir, *share_dir, *self.share_dir]
@@ -520,6 +674,20 @@ class IO_Helper():
 
 
     def load_monomer_obj(self, share_dir=[], data_dict={}):
+        """Load monomer obj.
+
+        Parameters
+        ----------
+        share_dir : list
+            Path used for share dir. Default is ``[]``.
+        data_dict : dict
+            Pipeline metadata keyed by field name. Default is ``{}``.
+
+        Returns
+        -------
+        list of rdkit.Chem.Mol
+            Molecules loaded in pipeline monomer order.
+        """
         if type(share_dir) is not list:
             share_dir = [share_dir]
         share_dir = [self.save_dir, self.work_dir, *share_dir, *self.share_dir]
@@ -569,6 +737,20 @@ class IO_Helper():
 
 
     def load_terminal_obj(self, share_dir=[], data_dict={}):
+        """Load terminal obj.
+
+        Parameters
+        ----------
+        share_dir : list
+            Path used for share dir. Default is ``[]``.
+        data_dict : dict
+            Pipeline metadata keyed by field name. Default is ``{}``.
+
+        Returns
+        -------
+        tuple
+            In order: ``ter1``, ``ter2``.
+        """
         if type(share_dir) is not list:
             share_dir = [share_dir]
 
@@ -638,6 +820,20 @@ class IO_Helper():
 
 
     def exist_monomer_csv(self, monomer_id, share_dir=[]):
+        """Check candidate monomer metadata paths.
+
+        Parameters
+        ----------
+        monomer_id : str
+            Monomer identifier used to look up filenames.
+        share_dir : list
+            Path used for share dir. Default is ``[]``.
+
+        Returns
+        -------
+        bool
+            Whether a matching CSV file exists.
+        """
         exi = False
 
         if type(share_dir) is not list:
@@ -654,6 +850,20 @@ class IO_Helper():
 
 
     def exist_monomer_obj(self, monomer_id, share_dir=[]):
+        """Check candidate paths for a serialized monomer molecule.
+
+        Parameters
+        ----------
+        monomer_id : str
+            Monomer identifier used to look up filenames.
+        share_dir : list
+            Path used for share dir. Default is ``[]``.
+
+        Returns
+        -------
+        bool
+            Whether a matching molecule file exists.
+        """
         exi = False
 
         if type(share_dir) is not list:
@@ -676,6 +886,18 @@ class IO_Helper():
 
     def load_md_csv(self, data_dict):
         # Load input_data.csv file
+        """Load MD csv.
+
+        Parameters
+        ----------
+        data_dict : dict
+            Pipeline metadata keyed by field name.
+
+        Returns
+        -------
+        dict
+            Pipeline metadata updated with saved MD results.
+        """
         if os.path.isfile(os.path.join(self.save_dir, 'results.csv')):
             input_df = pd.read_csv(os.path.join(self.save_dir, 'results.csv'), index_col=0)
         elif os.path.isfile(os.path.join(self.save_dir, 'input_data.csv')):
@@ -690,6 +912,20 @@ class IO_Helper():
 
     def load_md_obj(self, rst_json_file=None, rst_pickle_file=None):
         # Load JSON file or pickle file or LAMMPS data file
+        """Load MD obj.
+
+        Parameters
+        ----------
+        rst_json_file : str or None
+            Path used for rst JSON file. Default is ``None``.
+        rst_pickle_file : str or None
+            Path used for rst pickle file. Default is ``None``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol
+            Molecule after the operation.
+        """
         mol = None
         if not rst_json_file:
             rst_json_file = eq.get_final_json([self.save_dir, self.work_dir])
@@ -715,6 +951,13 @@ class IO_Helper():
 
 
     def output_md_data(self, data_dict):
+        """Write the current molecular dynamics metadata to the results CSV.
+
+        Parameters
+        ----------
+        data_dict : dict
+            Pipeline metadata keyed by field name.
+        """
         ratio = [float(x) for x in str(data_dict['copoly_ratio_list']).split(',')]
 
         # Calculate refractive index

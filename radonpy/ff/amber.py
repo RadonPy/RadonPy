@@ -6,6 +6,7 @@
 # ff.amber module
 # ******************************************************************************
 
+"""Assign AMBER force-field parameters from AmberTools LEaP data."""
 import numpy as np
 import os
 import json
@@ -20,21 +21,32 @@ __version__ = '1.0b1'
 
 
 class AMBER():
-    """
+    """Assign AMBER parameters by translating an AmberTools LEaP topology.
+
     amber.AMBER() class
 
     Forcefield object with typing rules for Amber model.
 
-    Attributes:
-        ff_name: amber
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: fourier
-        improper_style: cvff
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+
+    Attributes
+    ----------
+    ff_name: amber
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: fourier
+    improper_style: cvff
     """
 
     def __init__(self, db_file=None, work_dir=None):
+        """Initialize AMBER. See the class docstring for parameters."""
         self.name = 'amber'
         self.pair_style = 'lj'
         self.bond_style = 'harmonic'
@@ -44,22 +56,27 @@ class AMBER():
         self.work_dir = work_dir
 
     def ff_assign(self, mol, charge=None, retryMDL=True, useMDL=True):
-        """
-        AMBER.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         AMBER force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        charge : str or None
+            Optional charge model passed to the charge assignment routine.
+            Default is ``None``.
+        retryMDL : bool
+            Retry assignment using MDL aromaticity model if default aromaticity
+            model is failure.
+        useMDL : bool
+            Assignment using MDL aromaticity model. Default is ``True``.
 
-        Optional args:
-            charge: Method of charge assignment. If None, charge assignment is skipped. 
-            retryMDL: Retry assignment using MDL aromaticity model if default aromaticity model is failure (boolean)
-            useMDL: Assignment using MDL aromaticity model (boolean)
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if useMDL:
@@ -88,16 +105,25 @@ class AMBER():
 
 
     def assign_ptypes(self, mol, atoms, atypenames, pair_coeffs):
-        """
-        AMBER.assign_ptypes
+        """Assign nonbonded atom types.
 
         AMBER specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        atoms : sequence
+            Topology atom records in source order.
+        atypenames : sequence of str
+            Atom type names from the source topology.
+        pair_coeffs : sequence
+            Coefficient records for nonbonded types.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -109,6 +135,22 @@ class AMBER():
         return result_flag
 
     def set_ptype(self, p, pt, pair_coeff):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+        pair_coeff : sequence of float
+            Lennard-Jones coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', pair_coeff[0])
         p.SetDoubleProp('ff_sigma', pair_coeff[1])
@@ -117,16 +159,23 @@ class AMBER():
         
         
     def assign_btypes(self, mol, bonds, bond_coeffs):
-        """
-        AMBER.assign_btypes
+        """Assign bond types.
 
         AMBER specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        bonds : sequence
+            Connectivity records from the source topology.
+        bond_coeffs : sequence
+            Coefficient records for bond types.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -153,6 +202,22 @@ class AMBER():
 
     def set_btype(self, b, bt, bond_coeff):
 
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+        bond_coeff : sequence of float
+            Bond coefficient record read during typing.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         b.SetProp('ff_type', bt)
         b.SetDoubleProp('ff_k', bond_coeff[0])
         b.SetDoubleProp('ff_r0', bond_coeff[1])
@@ -161,16 +226,23 @@ class AMBER():
         
 
     def assign_atypes(self, mol, angles, angle_coeffs):
-        """
-        AMBER.assign_atypes
+        """Assign angle terms.
 
         AMBER specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        angles : sequence
+            Angle records from the source topology.
+        angle_coeffs : sequence
+            Coefficient records for angle types.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -201,6 +273,28 @@ class AMBER():
 
     def set_atype(self, mol, a, b, c, at, coeff):
             
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+        coeff : object
+            Parameters for the selected force-field interaction.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         angle = utils.Angle(
             a=a, b=b, c=c,
             ff=ff_class.Angle_harmonic(
@@ -216,16 +310,21 @@ class AMBER():
         return True
 
     def assign_dtypes(self, mol, dihedrals):
-        """
-        AMBER.assign_dtypes
+        """Assign torsion terms.
 
         AMBER specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        dihedrals : sequence
+            Dihedral records from the source topology.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -274,6 +373,30 @@ class AMBER():
 
     def set_dtype(self, mol, a, b, c, d, dt, dih_list):
 
+        """Set dtype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        dt : str
+            Dihedral force-field type.
+        dih_list : sequence
+            Fourier term records for the selected dihedral type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         key = '%i,%i,%i,%i' % (a, b, c, d)
         m  = len(dih_list)
         d0 = [ d[4] for d in dih_list ]
@@ -293,16 +416,19 @@ class AMBER():
         return True
 
     def assign_itypes(self, mol):
-        """
-        AMBER.assign_itypes
+        """Assign improper terms.
 
         AMBER specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -310,16 +436,23 @@ class AMBER():
         return True            
 
     def assign_ctypes(self, mol, cmap_params, cmaps):
-        """
-        AMBER.assign_ctypes
+        """Assign CMAP terms.
 
         AMBER specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        cmap_params : sequence
+            CMAP coefficient tables from the source topology.
+        cmaps : sequence
+            Atom and type records for CMAP interactions.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         setattr(mol, 'cmaps', {})
@@ -343,6 +476,32 @@ class AMBER():
 
     def set_ctype(self, mol, a, b, c, d, e, ct, prm):
 
+        """Set ctype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        e : int
+            Zero-based index of atom e in the interaction.
+        ct : str
+            CMAP force-field type.
+        prm : sequence of float
+            Coefficient values for the selected CMAP grid.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         key = '%i,%i,%i,%i,%i' % (a, b, c, d, e)
         
         ff=ff_class.CMAP_24(
@@ -355,6 +514,18 @@ class AMBER():
         return True
 
     def load_ff_json(self, json_file):
+        """Read the parameter tables from a force-field JSON database.
+
+        Parameters
+        ----------
+        json_file : str
+            Path to the force-field parameter JSON file.
+
+        Returns
+        -------
+        Container
+            Force-field parameter tables indexed by type.
+        """
         with open(json_file) as f:
             j = json.loads(f.read())
 
@@ -410,21 +581,38 @@ class AMBER():
             
     
     class Container(object):
+        """Store force-field tables loaded from the parameter database."""
         pass
 
 
     ## Backward compatibility
     class Angle_ff():
-        """
-            AMBER.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -434,10 +622,23 @@ class AMBER():
         
         
     class Dihedral_ff():
-        """
-            AMBER.Dihedral_ff() object
+        """Store coefficients for a Fourier dihedral term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : sequence of float
+            Fourier amplitudes. Default is ``[]``.
+        d0 : sequence of float
+            Phase offsets in degrees. Default is ``[]``.
+        m : int or None
+            Number of Fourier terms. Default is ``None``.
+        n : sequence of int
+            Periodicities for the component terms. Default is ``[]``.
         """
         def __init__(self, ff_type=None, k=[], d0=[], m=None, n=[]):
+            """Initialize Dihedral_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = np.array(k)
             self.d0 = np.array(d0)
@@ -446,6 +647,13 @@ class AMBER():
             self.n = np.array(n)
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``d0``, ``m``, ``n``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': [float(x) for x in self.k],
@@ -457,16 +665,34 @@ class AMBER():
 
         
     class Improper_ff():
-        """
-            AMBER.Improper_ff() object
+        """Store coefficients for a CVFF improper term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Improper torsion energy amplitude. Default is ``None``.
+        d0 : int
+            Sign coefficient. Default is ``-1``.
+        n : int or None
+            Improper torsion periodicity. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, d0=-1, n=None):
+            """Initialize Improper_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.d0 = d0
             self.n = n
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``d0``, ``n``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),

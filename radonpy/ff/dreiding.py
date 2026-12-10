@@ -6,6 +6,7 @@
 # ff.dreiding module
 # ******************************************************************************
 
+"""Assign DREIDING atom types and bonded and nonbonded parameters."""
 import numpy as np
 import os
 import json
@@ -18,22 +19,31 @@ __version__ = '1.0b2'
 
 
 class Dreiding():
-    """
+    """Assign DREIDING parameters to an RDKit molecule.
+
     Dreiding.Dreiding() class
 
     Forcefield object with typing rules for Dreiding model.
     By default reads data file in forcefields subdirectory.
 
-    Attributes:
-        ff_name: dreiding
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: harmonic
-        improper_style: umbrella
-        ff_class: 1
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+
+    Attributes
+    ----------
+    ff_name: dreiding
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: harmonic
+    improper_style: umbrella
+    ff_class: 1
     """
     def __init__(self, db_file=None):
+        """Initialize Dreiding. See the class docstring for parameters."""
         if db_file is None:
             db_file = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ff_dat', 'dreiding.json')
         self.param = self.load_ff_json(db_file)
@@ -55,22 +65,27 @@ class Dreiding():
 
 
     def ff_assign(self, mol, charge=None, retryMDL=True, useMDL=True):
-        """
-        Dreiding.ff_assign
+        """Assign force-field properties on the molecule in place.
 
         Dreiding force field assignment for RDkit Mol object
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        charge : str or None
+            Optional charge model passed to the charge assignment routine.
+            Default is ``None``.
+        retryMDL : bool
+            Retry assignment using MDL aromaticity model if default aromaticity
+            model is failure.
+        useMDL : bool
+            Assignment using MDL aromaticity model. Default is ``True``.
 
-        Optional args:
-            charge: Method of charge assignment. If None, charge assignment is skipped. 
-            retryMDL: Retry assignment using MDL aromaticity model if default aromaticity model is failure (boolean)
-            useMDL: Assignment using MDL aromaticity model (boolean)
-
-        Returns: (boolean)
-            True: Success assignment
-            False: Failure assignment
+        Returns
+        -------
+        bool
+            Whether the parameter assignment succeeded.
         """
 
         if useMDL:
@@ -103,16 +118,19 @@ class Dreiding():
 
 
     def assign_ptypes(self, mol):
-        """
-        GAFF.assign_ptypes
+        """Assign nonbonded atom types.
 
         GAFF specific particle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('pair_style', self.pair_style)
@@ -125,16 +143,19 @@ class Dreiding():
 
 
     def assign_ptypes_atom(self, p):
-        """
-        Dreiding.assign_ptypes_atom
+        """Assign nonbonded atom types atom.
 
         Dreiding specific particle typing rules for atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
 
@@ -260,6 +281,20 @@ class Dreiding():
         
         
     def set_ptype(self, p, pt):
+        """Set ptype.
+
+        Parameters
+        ----------
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        pt : str
+            Atom force-field type.
+
+        Returns
+        -------
+        bool
+            Whether the nonbonded atom properties were successfully assigned.
+        """
         p.SetProp('ff_type', pt)
         p.SetDoubleProp('ff_epsilon', self.param.pt[pt].epsilon)
         p.SetDoubleProp('ff_sigma', self.param.pt[pt].sigma)
@@ -268,16 +303,19 @@ class Dreiding():
         
         
     def assign_btypes(self, mol):
-        """
-        GAFF.assign_btypes
+        """Assign bond types.
 
         GAFF specific bond typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('bond_style', self.bond_style)
@@ -290,16 +328,19 @@ class Dreiding():
 
 
     def assign_btypes_bond(self, b):
-        """
-        Dreiding.assign_btypes_bond
+        """Assign bond types bond.
 
         Dreiding specific bond typing rules.
 
-        Args:
-            b: rdkit bond object
+        Parameters
+        ----------
+        b : int
+            Rdkit bond object.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         ba = b.GetBeginAtom().GetProp('ff_type')
         bb = b.GetEndAtom().GetProp('ff_type')
@@ -332,6 +373,20 @@ class Dreiding():
     
     
     def set_btype(self, b, bt):
+        """Set btype.
+
+        Parameters
+        ----------
+        b : rdkit.Chem.Bond
+            RDKit bond being typed.
+        bt : str
+            Bond force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if bt not in self.param.bt:
             return False
             
@@ -343,16 +398,19 @@ class Dreiding():
         
 
     def assign_atypes(self, mol):
-        """
-        Dreiding.assign_atypes
+        """Assign angle terms.
 
         Dreiding specific angle typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('angle_style', self.angle_style)
@@ -366,16 +424,23 @@ class Dreiding():
 
 
     def assign_atypes_atom(self, mol, p, replace=False):
-        """
-        Dreiding.assign_atypes
+        """Assign angle terms atom.
 
         Dreiding specific angle typing rules for an atom.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        p : rdkit.Chem.Atom
+            Atom being typed.
+        replace : bool
+            Enable replace when true. Default is ``False``.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         b = p.GetIdx()
@@ -421,6 +486,26 @@ class Dreiding():
     
 
     def set_atype(self, mol, a, b, c, at):
+        """Set atype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        at : str
+            Angle force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if at not in self.param.at:
             pt = at.split(',')
             at1 = 'X,%s,X' % (pt[1])
@@ -445,16 +530,19 @@ class Dreiding():
     
 
     def assign_dtypes(self, mol):
-        """
-        Dreiding.assign_dtypes
+        """Assign torsion terms.
 
         Dreiding specific dihedral typing rules.
-        
-        Args:
-            mol: rdkit mol object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
         mol.SetProp('dihedral_style', self.dihedral_style)
@@ -468,16 +556,23 @@ class Dreiding():
 
 
     def assign_dtypes_bond(self, mol, bond, replace=False):
-        """
-        Dreiding.assign_dtypes
+        """Assign torsion terms bond.
 
         Dreiding specific dihedral typing rules for a bond.
-        
-        Args:
-            bond: rdkit bond object
 
-        Returns:
-            boolean
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        bond : rdkit.Chem.Bond
+            Rdkit bond object.
+        replace : bool
+            Enable replace when true. Default is ``False``.
+
+        Returns
+        -------
+        bool
+            Result of the operation.
         """
         result_flag = True
 
@@ -548,6 +643,28 @@ class Dreiding():
 
 
     def set_dtype(self, mol, a, b, c, d, dt):
+        """Set dtype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        dt : str
+            Dihedral force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if dt not in self.param.dt:
             pt = dt.split(',')
             dt1 = 'X,%s,%s,X' % (pt[1], pt[2])
@@ -579,16 +696,19 @@ class Dreiding():
 
 
     def assign_itypes(self, mol):
-        """
-        Dreiding.assign_itypes
+        """Assign improper terms.
 
         Dreiding specific improper typing rules.
 
-        Args:
-            mol: rdkit mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         mol.SetProp('improper_style', self.improper_style)
         setattr(mol, 'impropers', {})
@@ -600,16 +720,23 @@ class Dreiding():
 
 
     def assign_itypes_atom(self, mol, p, replace=False):
-        """
-        Dreiding.assign_itypes_atom
+        """Assign improper terms atom.
 
         Dreiding specific improper typing rules for an atom.
 
-        Args:
-            p: rdkit atom object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        p : rdkit.Chem.Atom
+            Rdkit atom object.
+        replace : bool
+            Enable replace when true. Default is ``False``.
 
-        Returns:
-            boolean
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
         """
         if p.GetTotalDegree() == 3:
             a = p.GetIdx()
@@ -671,6 +798,28 @@ class Dreiding():
 
 
     def set_itype(self, mol, a, b, c, d, it):
+        """Set itype.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        a : int
+            Zero-based index of atom a in the interaction.
+        b : int
+            Zero-based index of atom b in the interaction.
+        c : int
+            Zero-based index of atom c in the interaction.
+        d : int
+            Zero-based index of atom d in the interaction.
+        it : str
+            Improper force-field type.
+
+        Returns
+        -------
+        bool
+            True on successful assignment and False on reported failure.
+        """
         if it not in self.param.it:
             pt = it.split(',')
             it1 = '%s,X,%s,%s' % (pt[0], pt[2], pt[3])
@@ -704,6 +853,18 @@ class Dreiding():
 
 
     def load_ff_json(self, json_file):
+        """Read the parameter tables from a force-field JSON database.
+
+        Parameters
+        ----------
+        json_file : str
+            Path to the force-field parameter JSON file.
+
+        Returns
+        -------
+        Container
+            Force-field parameter tables indexed by type.
+        """
         with open(json_file) as f:
             j = json.loads(f.read())
 
@@ -759,21 +920,38 @@ class Dreiding():
             
     
     class Container(object):
+        """Store force-field tables loaded from the parameter database."""
         pass
 
 
     ## Backward compatibility
     class Angle_ff():
-        """
-            Dreiding.Angle_ff() object
+        """Store coefficients for a harmonic angle term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic angle stiffness. Default is ``None``.
+        theta0 : float or None
+            Reference angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, theta0=None):
+            """Initialize Angle_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.theta0 = theta0
             self.theta0_rad = theta0*(np.pi/180)
 
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``theta0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -782,10 +960,21 @@ class Dreiding():
             return dic
     
     class Dihedral_ff():
-        """
-            Dreiding.Dihedral_ff() object
+        """Store coefficients for a harmonic dihedral term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Harmonic torsion amplitude. Default is ``[]``.
+        d0 : int or None
+            Sign coefficient of the torsion term. Default is ``[]``.
+        n : int or None
+            Torsion periodicity. Default is ``[]``.
         """
         def __init__(self, ff_type=None, k=[], d0=[], n=[]):
+            """Initialize Dihedral_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = np.array(k)
             self.d0 = np.array(d0)
@@ -793,6 +982,13 @@ class Dreiding():
             self.n = np.array(n)
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``d0``, ``n``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': [float(x) for x in self.k],
@@ -803,15 +999,31 @@ class Dreiding():
 
         
     class Improper_ff():
-        """
-            Dreiding.Improper_ff() object
+        """Store coefficients for a umbrella improper term.
+
+        Parameters
+        ----------
+        ff_type : str or None
+            Force-field type identifier. Default is ``None``.
+        k : float or None
+            Umbrella force constant. Default is ``None``.
+        x0 : float or None
+            Reference improper angle in degrees. Default is ``None``.
         """
         def __init__(self, ff_type=None, k=None, x0=None):
+            """Initialize Improper_ff. See the class docstring for parameters."""
             self.type = ff_type
             self.k = k
             self.x0 = x0
         
         def to_dict(self):
+            """Serialize the stored fields to a dictionary.
+
+            Returns
+            -------
+            dict
+                Stored fields ``ff_type``, ``k``, ``x0``.
+            """
             dic = {
                 'ff_type': str(self.type),
                 'k': float(self.k),
@@ -821,7 +1033,8 @@ class Dreiding():
 
 
 class Dreiding_UT(Dreiding):
-    """
+    """Assign parameters from the DREIDING united-atom database.
+
     Dreiding.Dreiding_UT() class
 
     Forcefield object with typing rules for Dreiding model.
@@ -829,16 +1042,24 @@ class Dreiding_UT(Dreiding):
     Dreiding_UT is modified Dreiding model that LJ parameters are re-fitted to use RESP charge model.
     K. Sasaki, T. Yamashita, J. Chem. Inf. Model. 2021, 61, 3, 1172–1179
 
-    Attributes:
-        ff_name: dreiding_ut
-        pair_style: lj
-        bond_style: harmonic
-        angle_style: harmonic
-        dihedral_style: harmonic
-        improper_style: umbrella
-        ff_class: 1
+    Parameters
+    ----------
+    db_file : str or None
+        Parameter database path. None selects the bundled database. Default is
+        ``None``.
+
+    Attributes
+    ----------
+    ff_name: dreiding_ut
+    pair_style: lj
+    bond_style: harmonic
+    angle_style: harmonic
+    dihedral_style: harmonic
+    improper_style: umbrella
+    ff_class: 1
     """
     def __init__(self, db_file=None):
+        """Initialize Dreiding_UT. See the class docstring for parameters."""
         if db_file is None:
             db_file = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'ff_dat', 'dreiding_ut.json')
         super().__init__(db_file)

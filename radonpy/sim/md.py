@@ -6,6 +6,7 @@
 # sim.md module
 # ******************************************************************************
 
+"""Build molecular dynamics workflows and dispatch calculations to a solver."""
 import os
 import numpy as np
 from rdkit import Geometry as Geom
@@ -16,7 +17,33 @@ __version__ = '1.0b2'
 
 
 class MD():
+    """Store molecular dynamics workflows and backend input settings.
+
+    Parameters
+    ----------
+    **kwargs : dict
+        Read mol for molecular force-field styles, idx for indexed filenames,
+        interaction_profile for nonbonded settings, and file overrides
+        input_file, log_file, dat_file, dump_file, xtc_file, rst1_file,
+        rst2_file, outstr, and write_data. Output intervals dump_freq and
+        thermo_freq default to 1000 steps and rst_freq to 10000 steps. Restart
+        writing defaults to enabled. The remaining recognized keys set run
+        units, PBC, integrator defaults, force-field styles, neighbor settings,
+        and output fields.
+
+    Attributes
+    ----------
+    wf : list
+        Ordered minimization and dynamics stages. Methods add_min and add_md append to this list.
+
+    Notes
+    -----
+    The default real-unit configuration uses angstroms, femtoseconds,
+    atmospheres, and kcal/mol. Supplied molecule properties can override the
+    bonded and pair styles.
+    """
     def __init__(self, **kwargs):
+        """Initialize MD. See the class docstring for parameters."""
         self.idx = kwargs.get('idx', None)
         # None: RadonPy defaults in every engine; 'portable' is for development and validation.
         self.interaction_profile = kwargs.get('interaction_profile', None)
@@ -91,12 +118,56 @@ class MD():
 
 
     def add_min(self, min_style='cg', etol=1.0e-4, ftol=1.0e-6, maxiter=10000, maxeval=100000):
+        """Append one minimization stage to the workflow.
+
+        Parameters
+        ----------
+        min_style : str
+            Minimization algorithm name written to the backend input. Default
+            is ``'cg'``.
+        etol : float
+            Energy convergence tolerance. Default is ``0.0001``.
+        ftol : float
+            Force convergence tolerance. Default is ``1e-06``.
+        maxiter : int
+            Maximum minimizer iterations. Default is ``10000``.
+        maxeval : int
+            Maximum force or energy evaluations. Default is ``100000``.
+
+        Returns
+        -------
+        bool
+            Always True after appending the stage.
+        """
         mini = Minimize(min_style=min_style, etol=etol, ftol=ftol, maxiter=maxiter, maxeval=maxeval)
         self.wf.append(mini)
         return True
 
 
     def add_md(self, ensemble, step, time_step=None, shake=False, **kwargs):
+        """Append one dynamics stage to the workflow.
+
+        Parameters
+        ----------
+        ensemble : str
+            Backend ensemble selector, such as nve, nvt, npt, or nph.
+        step : int
+            Number of integration steps.
+        time_step : float or None
+            Time step in femtoseconds with real units. None uses the MD
+            default.
+        shake : bool
+            Request constraints for this stage. Default is ``False``.
+        **kwargs : dict
+            Forwarded to Dynamics. Includes thermostat, barostat, temperature
+            and pressure endpoints and damping times, and optional output
+            settings.
+
+        Returns
+        -------
+        bool
+            Always True after appending the stage.
+        """
         if time_step is None: time_step = self.time_step
         dyna = Dynamics(ensemble=ensemble, step=step, time_step=time_step, shake=shake, **kwargs)
         self.wf.append(dyna)
@@ -107,10 +178,29 @@ class MD():
         # In development
         # Polarizable drude model
         #self.drude = True
+        """Report the current status of the Drude stage helper.
+
+        Returns
+        -------
+        bool
+            Always False. The helper appends no stage.
+        """
         return False
 
 
     def clear(self, work_dir):
+        """Delete existing workflow inputs, outputs, and restart files.
+
+        Parameters
+        ----------
+        work_dir : str or path-like
+            Directory containing the workflow files.
+
+        Notes
+        -----
+        Also delegates cleanup to GROMACS if the workflow has a stored
+        manifest.
+        """
         if hasattr(self, '_gromacs_manifest'):
             from .gromacs import clear_run
             clear_run(self._gromacs_manifest)
@@ -147,7 +237,24 @@ class MD():
 
 
 class Minimize():
+    """Store minimization criteria for one workflow stage.
+
+    Parameters
+    ----------
+    min_style : str
+        Minimization algorithm name written to the backend input. Default is
+        ``'cg'``.
+    etol : float
+        Energy convergence tolerance. Default is ``0.0001``.
+    ftol : float
+        Force convergence tolerance. Default is ``1e-06``.
+    maxiter : int
+        Maximum minimizer iterations. Default is ``10000``.
+    maxeval : int
+        Maximum force or energy evaluations. Default is ``100000``.
+    """
     def __init__(self, min_style='cg', etol=1.0e-4, ftol=1.0e-6, maxiter=10000, maxeval=100000):
+        """Initialize Minimize. See the class docstring for parameters."""
         self.type = 'minimize'
         self.min_style = min_style
         self.etol = etol
@@ -157,7 +264,35 @@ class Minimize():
 
 
 class Dynamics():
+    """Store integration, coupling, and output options for one dynamics stage.
+
+    Parameters
+    ----------
+    ensemble : str
+        Backend ensemble selector, such as nve, nvt, npt, or nph. Default is
+        ``'nve'``.
+    step : int
+        Number of integration steps. Default is ``1000``.
+    time_step : float or None
+        Explicit integration step in femtoseconds for real units. Direct
+        construction should supply it because the None path reads an existing
+        time_step attribute. Default is ``None``.
+    shake : bool
+        Enable the backend's supported bond constraints. Default is ``False``.
+    **kwargs : dict
+        Read t_start and t_stop in K (both 300), p_start and p_stop in atm
+        (both 1), t_dump and p_dump in fs (100 and 1000), thermostat and
+        barostat (both Nose-Hoover), compressibility in inverse bar (4.5e-5,
+        GROMACS only), p_aniso and px/py/pz endpoint and damping overrides,
+        p_couple, and nve_limit. Further recognized keys control RATTLE,
+        measurements, restart input, or raw commands.
+
+    Notes
+    -----
+    Backends support different combinations of coupling and output options.
+    """
     def __init__(self, ensemble='nve', step=1000, time_step=None, shake=False, **kwargs):
+        """Initialize Dynamics. See the class docstring for parameters."""
         self.type = 'md'
         self.ensemble = ensemble
         self.nve_limit = kwargs.get('nve_limit', 0.0)
@@ -212,6 +347,24 @@ class Dynamics():
 
     def add_deform(self, dftype='scale', axis='x', **kwargs):
         # fix deform
+        """Configure cell deformation for this stage.
+
+        Parameters
+        ----------
+        dftype : str
+            Deformation style, such as scale or erate. Default is ``'scale'``.
+        axis : str
+            Cell axis selected for deformation. Default is ``'x'``.
+        **kwargs : dict
+            Read deform_scale (2.0), deform_fin_lo (-10.0 Å), deform_fin_hi
+            (10.0 Å), deform_rate (0.0 per fs for erate), remap (v), and
+            p_couple (False).
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.deform = dftype
         self.deform_scale = kwargs.get('deform_scale', 2.0)
         self.deform_fin_lo = kwargs.get('deform_fin_lo', -10.0)
@@ -225,6 +378,27 @@ class Dynamics():
 
     def add_efield(self, evalue=1.0, axis='x', rate=0.0, freq=0.0, **kwargs):
         # fix efield
+        """Configure an electric field for this stage.
+
+        Parameters
+        ----------
+        evalue : float
+            Electric field amplitude in V/Å for real units. Default is ``1.0``.
+        axis : str
+            Axis used by the scalar field setting. Default is ``'x'``.
+        rate : float
+            Rate parameter of the field ramp. Default is ``0.0``.
+        freq : float
+            Frequency parameter read by the backend field expression. Default
+            is ``0.0``.
+        **kwargs : dict
+            Read ex, ey, and ez for component overrides. All default to None.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.efield = True
         self.efield_value = evalue
         self.efield_axis = axis
@@ -238,6 +412,18 @@ class Dynamics():
 
     def add_dipole(self, **kwargs):
         # compute dipole/chunk
+        """Enable per-molecule dipole processing.
+
+        Parameters
+        ----------
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.dipole = True
         self.chunk_mol = True
         return False
@@ -245,6 +431,23 @@ class Dynamics():
 
     def add_rg(self, ave_length=1000, file='rg.profile', **kwargs):
         # compute gyration/chunk
+        """Enable per-molecule radius-of-gyration output.
+
+        Parameters
+        ----------
+        ave_length : int
+            Averaging interval used by the output setup. Default is ``1000``.
+        file : str
+            Output file for radius-of-gyration samples. Default is
+            ``'rg.profile'``.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.rg = True
         self.rg_ave_length = ave_length
         self.rg_file = file
@@ -254,6 +457,20 @@ class Dynamics():
 
     def add_msd(self, msd_freq=1000, **kwargs):
         # compute msd
+        """Enable mean-square-displacement output.
+
+        Parameters
+        ----------
+        msd_freq : int
+            Sampling interval in time steps. Default is ``1000``.
+        **kwargs : dict
+            Accepted by the signature and unused in this implementation.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.msd = True
         self.msd_freq = msd_freq
         return False
@@ -261,6 +478,19 @@ class Dynamics():
 
     def add_variable(self, var):
         # variable
+        """Record variable names, styles, and argument lists.
+
+        Parameters
+        ----------
+        var : sequence of sequence
+            Each entry starts with a name and style followed by the style
+            arguments.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.variable = True
         self.variable_name = []
         self.variable_style = []
@@ -276,6 +506,28 @@ class Dynamics():
 
     def add_timeave(self, name=None, var=[], nevery=1, nfreq=1000, nstep=1000, nounfix=False):
         # fix ave/time
+        """Record settings for a time-averaged output fix.
+
+        Parameters
+        ----------
+        name : str or None
+            Name used for the output fix. Default is ``None``.
+        var : sequence
+            Variables to average. Default is ``[]``.
+        nevery : int
+            Sampling interval in steps. Default is ``1``.
+        nfreq : int
+            Output interval in steps. Default is ``1000``.
+        nstep : int
+            Number of steps used by the averaging setup. Default is ``1000``.
+        nounfix : bool
+            Retain the fix when the stage ends. Default is ``False``.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.timeave = True
         self.timeave_name = name
         self.timeave_var = var
@@ -289,11 +541,33 @@ class Dynamics():
     def add_atomave(self):
         # Under development
         # fix ave/atom
+        """Report the current status of the per-atom averaging helper.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         return False
 
 
     def add_rerun(self, dump_file, keyword='dump x y z ix iy iz vx vy vz'):
 
+        """Configure the stage to process an existing trajectory.
+
+        Parameters
+        ----------
+        dump_file : str
+            Trajectory file to replay.
+        keyword : str
+            LAMMPS rerun fields and keyword string. Default is ``'dump x y z ix
+            iy iz vx vy vz'``.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.rerun = True
 
         self.rerun_dump = dump_file
@@ -302,43 +576,98 @@ class Dynamics():
         
 
     def add_bcreate(self, params):
+        """Configure bond creation for this workflow stage.
+
+        Parameters
+        ----------
+        params : sequence
+            Bond-creation records consumed by the LAMMPS input writer.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.bcreate = True
         self.bcreate_params = params
         return False
 
     def add_user(self, strings):
+        """Append user-supplied backend commands to the stage.
+
+        Parameters
+        ----------
+        strings : str
+            Commands to append to the stage input.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.add.append(strings)
         return False
 
 
     def unfix_user(self, strings):
+        """Append user-supplied cleanup commands to the stage.
+
+        Parameters
+        ----------
+        strings : str
+            Commands to append after the stage.
+
+        Returns
+        -------
+        bool
+            Always False in the current implementation.
+        """
         self.add_f.append(strings)
         return False
 
 
 def quick_energy(mol, confId=0, force=True, idx=None, tmp_clear=False,
                 solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None):
-    """
-    MD.quick_energy
+    """Calculate single-point energy with the selected MD backend.
 
     Calculate potential energy and force by MD solver
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        force: Compute force (boolean)
-        solver: lammps or gromacs (str) 
-        solver_path: File path of solver (str) 
-        work_dir: Path of work directory (str) 
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    force : bool
+        Compute force. Default is ``True``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
 
-    Returns:
-        energy (float, kcal/mol)
-        force (float, numpy.ndarray, kcal/(mol angstrom))
-
+    Returns
+    -------
+    float or tuple
+        Potential energy in kcal/mol. When force is true, return a pair of
+        potential energy and an (n_atoms, 3) array of forces in kcal/(mol Å).
     """
 
     sol = MD_solver(md_solver=solver, work_dir=work_dir, solver_path=solver_path, idx=idx)
@@ -372,26 +701,53 @@ def quick_energy(mol, confId=0, force=True, idx=None, tmp_clear=False,
 
 def quick_min(mol, confId=0, min_style='cg', idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_min
+    """Minimize one conformation using the selected MD backend.
 
     Geometry optimization by MD solver
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        min_style: cg, sd, hftn, fire (str); gromacs supports cg and sd
-        solver: lammps or gromacs (str) 
-        solver_path: File path of solver (str) 
-        work_dir: Path of work directory (str) 
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    min_style : str
+        Cg, sd, hftn, fire (str); gromacs supports cg and sd. Default is
+        ``'cg'``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
+    **kwargs : dict
+        Read here: ``etol`` (default ``0.0001``), ``ftol`` (default ``1e-06``),
+        ``maxiter`` (default ``10000``), ``maxeval`` (default ``100000``).
 
-    Returns:
-        energy (float, kcal/mol)
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    mol : rdkit.Chem.Mol
+        Copy with the minimized conformer.
+    energy : float
+        Final potential energy in kcal/mol.
+    coordinates : numpy.ndarray
+        Unwrapped coordinates in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 
@@ -425,25 +781,47 @@ def quick_min(mol, confId=0, min_style='cg', idx=None, tmp_clear=False,
 
 def quick_min_all(mol, min_style='cg', tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=1, gpu=0, mp=1, interaction_profile=None, **kwargs):
-    """
-    MD.quick_min_all
+    """Minimize all conformers with the MD backend.
 
     Geometry optimization by MD solver for all conformers
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        min_style: cg, sd, hftn, fire (str); gromacs supports cg and sd
-        solver: lammps or gromacs (str) 
-        solver_path: File path of solver (str) 
-        work_dir: Path of work directory (str) 
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, for development and validation); gromacs runs conformers sequentially
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    min_style : str
+        Cg, sd, hftn, fire (str); gromacs supports cg and sd. Default is
+        ``'cg'``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``1``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    mp : int or None
+        Number of worker processes. Default is ``1``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable' (str,
+        for development and validation); gromacs runs conformers sequentially.
+    **kwargs : dict
+        Read here: ``etol`` (default ``0.0001``), ``ftol`` (default ``1e-06``),
+        ``maxiter`` (default ``10000``), ``maxeval`` (default ``100000``).
+        Forwarded to ``quick_min``.
 
-    Returns:
-        energy (float, kcal/mol)
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple or None
+        Molecule copy, potential energies in kcal/mol, and unwrapped coordinate
+        arrays in angstroms, in that order. The handled subprocess failure path
+        can return None.
     """
     if solver.lower() == 'gromacs':
         mol_copy = utils.deepcopy_mol(mol)
@@ -528,24 +906,54 @@ def quick_min_all(mol, min_style='cg', tmp_clear=False,
 
 def quick_rw(mol, confId=0, step=100, time_step=0.2, temp=700, limit=0.1, shake=False, idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_rw
+    """Relax a structure with short, displacement-limited dynamics.
 
     Geometry shaking by MD solver for random walk process
     (Short time NVT, high temperature, no coulomb interaction)
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        step: Number of MD steps (int)
-        solver: lammps (str) 
-        solver_path: File path of solver (str) 
-        work_dir: Path of work directory (str) 
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    step : int
+        Number of MD steps. Default is ``100``.
+    time_step : float or None
+        Integration step in femtoseconds for real units. Default is ``0.2``.
+    temp : float
+        Temperature in kelvin. Default is ``700``.
+    limit : float
+        Maximum displacement per integration step for a limited NVE stage.
+        Default is ``0.1``.
+    shake : bool
+        Enable shake when true. Default is ``False``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        Interaction model profile passed to the workflow. Default is ``None``.
+    **kwargs : dict
+        Forwarded to ``md.add_md``.
 
-    Returns:
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple
+        Molecule copy and unwrapped coordinates in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 
@@ -597,28 +1005,54 @@ def quick_rw(mol, confId=0, step=100, time_step=0.2, temp=700, limit=0.1, shake=
 
 def quick_nve(mol, confId=0, step=2000, time_step=None, limit=0.0, shake=False, idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_nve
+    """Run a short constant-energy MD workflow.
 
     MD simulation with NVE ensemble
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        step: Number of MD steps (int)
-        time_step: Set timestep of MD (float or None, fs)
-        limit: NVE limit (float)
-        shake: Use SHAKE (boolean)
-        solver: lammps or gromacs (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    step : int
+        Number of MD steps. Default is ``2000``.
+    time_step : float or None
+        Set timestep of MD (float or None, fs). Default is ``None``.
+    limit : float
+        Maximum displacement per integration step for a limited NVE stage.
+        Default is ``0.0``.
+    shake : bool
+        Use SHAKE. Default is ``False``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
+    **kwargs : dict
+        Forwarded to ``md.add_md``.
 
-    Returns:
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple
+        Molecule copy and unwrapped coordinates in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 
@@ -659,31 +1093,55 @@ def quick_nve(mol, confId=0, step=2000, time_step=None, limit=0.0, shake=False, 
 
 def quick_nvt(mol, confId=0, step=2000, time_step=None, temp=300.0, f_temp=None, shake=False, idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_nvt
+    """Run a short constant-volume, temperature-controlled workflow.
 
     MD simulation with NVT ensemble
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        step: Number of MD steps (int)
-        time_step: Set timestep of MD (float or None, fs)
-        temp: Initial temperature (float, K)
-        f_temp: Final temperature (float or None, K)
-        shake: Use SHAKE (boolean)
-        solver: lammps or gromacs (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
-        thermostat: Nose-Hoover, Langevin, Berendsen, csvr, or csld (str, default:Nose-Hoover)
-            gromacs supports Nose-Hoover, csvr and Langevin
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    step : int
+        Number of MD steps. Default is ``2000``.
+    time_step : float or None
+        Set timestep of MD (float or None, fs). Default is ``None``.
+    temp : float
+        Initial temperature (float, K). Default is ``300.0``.
+    f_temp : float or None
+        Final temperature (float or None, K). Default is ``None``.
+    shake : bool
+        Use SHAKE. Default is ``False``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
+    **kwargs : dict
+        Forwarded to ``md.add_md``.
 
-    Returns:
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple
+        Molecule copy and unwrapped coordinates in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 
@@ -725,37 +1183,60 @@ def quick_nvt(mol, confId=0, step=2000, time_step=None, temp=300.0, f_temp=None,
 
 def quick_npt(mol, confId=0, step=2000, time_step=None, temp=300.0, f_temp=None, press=1.0, f_press=None, shake=False, idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_npt
+    """Run a short temperature- and pressure-controlled workflow.
 
     MD simulation with NPT ensemble
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        step: Number of MD steps (int)
-        time_step: Set timestep of MD (float or None, fs)
-        temp: Initial temperature (float, K)
-        f_temp: Final temperature (float or None, K)
-        press: Initial pressure (float, atm)
-        f_press: Final pressure (float or None, atm)
-        shake: Use SHAKE (boolean)
-        solver: lammps or gromacs (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
-        thermostat: Nose-Hoover, Langevin, Berendsen, csvr, or csld (str, default:Nose-Hoover)
-            gromacs supports Nose-Hoover, csvr and Langevin
-        barostat: Nose-Hoover, or Berendsen (str, default:Nose-Hoover)
-            gromacs: Parrinello-Rahman or C-rescale must be selected explicitly
-        compressibility: Isothermal compressibility for gromacs (float, bar^-1, default:4.5e-5)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    step : int
+        Number of MD steps. Default is ``2000``.
+    time_step : float or None
+        Set timestep of MD (float or None, fs). Default is ``None``.
+    temp : float
+        Initial temperature (float, K). Default is ``300.0``.
+    f_temp : float or None
+        Final temperature (float or None, K). Default is ``None``.
+    press : float
+        Initial pressure (float, atm). Default is ``1.0``.
+    f_press : float or None
+        Final pressure (float or None, atm). Default is ``None``.
+    shake : bool
+        Use SHAKE. Default is ``False``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
+    **kwargs : dict
+        Forwarded to ``md.add_md``.
 
-    Returns:
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
-        Cell coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple
+        Molecule copy and unwrapped coordinates in angstroms, followed by the
+        cell bounds in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 
@@ -798,31 +1279,56 @@ def quick_npt(mol, confId=0, step=2000, time_step=None, temp=300.0, f_temp=None,
 
 def quick_nph(mol, confId=0, step=2000, time_step=None, press=1.0, f_press=None, shake=False, idx=None, tmp_clear=False,
             solver='lammps', solver_path=None, work_dir=None, omp=1, mpi=0, gpu=0, interaction_profile=None, **kwargs):
-    """
-    MD.quick_nph
+    """Run a short pressure-controlled MD workflow without a thermostat.
 
     MD simulation with NPH ensemble
 
-    Args:
-        mol: RDKit Mol object
-    
-    Optional args:
-        confId: Target conformer ID (int)
-        step: Number of MD steps (int)
-        time_step: Set timestep of MD (float or None, fs)
-        press: Initial pressure (float, atm)
-        f_press: Final pressure (float or None, atm)
-        shake: Use SHAKE (boolean)
-        solver: lammps or gromacs (str)
-        solver_path: File path of solver (str)
-        work_dir: Path of work directory (str)
-        interaction_profile: None (RadonPy defaults; gromacs approximates them) or 'portable'
-            (str, an exactly reproducible model for development and validation)
-        barostat: Nose-Hoover, or Berendsen (str, default:Nose-Hoover)
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        Target conformer ID. Default is ``0``.
+    step : int
+        Number of MD steps. Default is ``2000``.
+    time_step : float or None
+        Set timestep of MD (float or None, fs). Default is ``None``.
+    press : float
+        Initial pressure (float, atm). Default is ``1.0``.
+    f_press : float or None
+        Final pressure (float or None, atm). Default is ``None``.
+    shake : bool
+        Use SHAKE. Default is ``False``.
+    idx : int or None
+        File index for keeping the workflow's generated filenames separate.
+        Default is ``None``.
+    tmp_clear : bool
+        Enable tmp clear when true. Default is ``False``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    solver_path : str or None
+        File path of solver. Default is ``None``.
+    work_dir : str or None
+        Path of work directory. Default is ``None``.
+    omp : int
+        Number of OpenMP threads requested. Default is ``1``.
+    mpi : int
+        Number of MPI processes requested. Default is ``0``.
+    gpu : int
+        GPU count requested from the backend. Default is ``0``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults; gromacs approximates them) or 'portable'
+        (A common interaction model for cross-engine
+        comparison and validation. Numerical results
+        may still differ between simulation engines).
+    **kwargs : dict
+        Forwarded to ``md.add_md``.
 
-    Returns:
-        Unwrapped coordinates (float, numpy.ndarray, angstrom)
-        Cell coordinates (float, numpy.ndarray, angstrom)
+    Returns
+    -------
+    tuple
+        Molecule copy and unwrapped coordinates in angstroms, followed by the
+        cell bounds in angstroms.
     """
     mol_copy = utils.deepcopy_mol(mol)
 

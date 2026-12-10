@@ -1,0 +1,166 @@
+{
+  "mp": {
+    "tutorial_id": "S03",
+    "substage": "mp",
+    "material": "PE",
+    "backend": "lammps",
+    "mode": "smoke",
+    "command": "python thermal_conductivity.py --material PE --stage mp --input-run <new-s02-run> --output-dir <scratch>/runs",
+    "elapsed_seconds": 23,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "Final thermo block and finite temperature slabs from a 2,000-step reverse NEMD run",
+    "limitation": "No converged gradient or thermal conductivity claim.",
+    "diagnostics": {
+      "scope": "finite native transport signals; review convergence",
+      "records": 3,
+      "temperature_blocks": 2
+    }
+  },
+  "decomposition": {
+    "tutorial_id": "S03",
+    "substage": "decomposition",
+    "material": "PE",
+    "backend": "lammps",
+    "mode": "smoke",
+    "command": "python thermal_conductivity.py --material PE --stage decomposition --input-run <new-s02-run> --output-dir <scratch>/runs",
+    "elapsed_seconds": 23,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "Final two thermo blocks with shared boundary, temperature slabs and both native decomposition files",
+    "limitation": "No quantitative component decomposition or intermolecular run.",
+    "diagnostics": {
+      "scope": "finite native transport signals; review convergence",
+      "records": 6,
+      "temperature_blocks": 4,
+      "decomposition_records": 2,
+      "decomposition_window": "entire left and right decomposition profiles"
+    }
+  },
+  "langevin": {
+    "tutorial_id": "S03",
+    "substage": "langevin",
+    "material": "PE",
+    "backend": "lammps",
+    "mode": "smoke",
+    "command": "python thermal_conductivity.py --material PE --stage langevin --input-run <new-s02-run> --output-dir <scratch>/runs",
+    "elapsed_seconds": 20,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "Final hot/cold NEMD block, finite native flux traces and temperature slabs",
+    "limitation": "No production gradient or transport estimate.",
+    "diagnostics": {
+      "scope": "finite native transport signals; review convergence",
+      "records": 3,
+      "temperature_blocks": 2
+    }
+  },
+  "gk": {
+    "tutorial_id": "S03",
+    "substage": "gk",
+    "material": "PE",
+    "backend": "lammps",
+    "mode": "smoke",
+    "command": "python thermal_conductivity.py --material PE --stage gk --input-run <new-s02-run> --output-dir <scratch>/runs",
+    "elapsed_seconds": 19,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "2,000-step CPU Green–Kubo with switched 8–12 Å interactions, finite conductivity and autocorrelation profiles",
+    "limitation": "Finite-range electrostatics; cutoff sensitivity and correlation convergence remain unverified.",
+    "diagnostics": {
+      "scope": "finite native transport signals; review convergence",
+      "records": 5,
+      "pair_style": "lj/charmm/coul/charmm",
+      "cutoff_in_A": 8.0,
+      "cutoff_out_A": 12.0,
+      "kspace_enabled": false,
+      "correlation_blocks": 1,
+      "correlation_rows_per_block": 100,
+      "correlation_last_step": 2000
+    },
+    "engine_checks": {
+      "engine": "LAMMPS 30 Sep 2026 Update 1",
+      "packages": [
+        "MOLECULE",
+        "OPENMP"
+      ],
+      "active_kspace": false,
+      "native_completion_marker": "LAMMPS returncode = 0",
+      "active_pair_style": "lj/charmm/coul/charmm",
+      "mix": "arithmetic",
+      "integer_steps": 2000,
+      "time_step_fs": 0.2,
+      "hfsample": 5,
+      "hfcorrlen": 100
+    }
+  },
+  "index": {
+    "tutorial_id": "S06",
+    "substage": "index",
+    "material": "PMMA",
+    "backend": "none",
+    "mode": "smoke",
+    "command": "S06 Smoke index with Psi4 made unavailable and a fail-fast finder rejecting radonpy.sim.qm; density 1.0, polarizability 5, molar mass 100",
+    "elapsed_seconds": 2,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "Independent process with Psi4 unavailable and RadonPy QM imports blocked; equality with calc.refractive_index",
+    "limitation": "Illustrative inputs only. Material refractive index and quantitative density reuse remain unverified.",
+    "diagnostics": {
+      "scope": "explicit diagnostic inputs"
+    }
+  },
+  "static": {
+    "tutorial_id": "S06",
+    "substage": "static",
+    "material": "PE",
+    "backend": "psi4",
+    "mode": "smoke",
+    "command": "python optical_properties.py --material PE --stage static --density 1.0 --input-run <new-s01-run>",
+    "elapsed_seconds": 4,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "Psi4 HF/STO-3G static PE calculation, repeat-unit mass and Lorentz–Lorenz with illustrative density",
+    "limitation": "",
+    "diagnostics": {
+      "scope": "static"
+    }
+  },
+  "a01-lammps": {
+    "tutorial_id": "A01",
+    "substage": "batch",
+    "material": "PS",
+    "backend": "automd",
+    "mode": "smoke",
+    "command": "python automated_workflows.py --all-materials --backend lammps --automd-dir <repo>/AutoMD_scripts",
+    "elapsed_seconds": 1,
+    "exit_code": 0,
+    "radonpy": {
+      "version": "1.0b2",
+      "source_sha256": "2e8306840e1ab6aca1cb820d0e6338ee173612a40d464bf2849c402712ffcfa7"
+    },
+    "scope": "All three materials planned for LAMMPS and GROMACS; Scientific dry-run launches no stages",
+    "limitation": "The executable plan was produced; AutoMD research stages were not launched.",
+    "diagnostics": {
+      "scope": "plan validated without engines"
+    }
+  }
+}

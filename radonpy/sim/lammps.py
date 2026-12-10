@@ -6,6 +6,7 @@
 # sim.lammps module
 # ******************************************************************************
 
+"""Generate LAMMPS inputs, launch simulations, and analyze their output."""
 import subprocess
 import shlex
 import os
@@ -38,7 +39,25 @@ check_package = {}
 
 
 class LAMMPS():
+    """Configure a LAMMPS executable and its working filenames.
+
+    Parameters
+    ----------
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    solver_path : str or None
+        Executable override. None uses core.const.lammps_exec, initialized from
+        LAMMPS_EXEC. Default is ``None``.
+    check_lammps_package : bool
+        Probe and cache compiled package support unless disabled globally.
+        Default is ``True``.
+    **kwargs : dict
+        Read idx (None), dat_file and input_file (optional names that can
+        incorporate idx), output_file (log.lammps), and kokkos (default from
+        RadonPy_LAMMPS_KOKKOS).
+    """
     def __init__(self, work_dir=None, solver_path=None, check_lammps_package=True, **kwargs):
+        """Initialize LAMMPS. See the class docstring for parameters."""
         self.work_dir = work_dir if work_dir else './'
         self.solver_path = solver_path if solver_path else const.lammps_exec
 
@@ -76,6 +95,26 @@ class LAMMPS():
 
 
     def _use_kokkos(self, gpu, kokkos=None):
+        """Resolve whether to use KOKKOS for the requested launch.
+
+        Parameters
+        ----------
+        gpu : int
+            Requested GPU count.
+        kokkos : {'auto', 'on', 'off'} or None
+            Override mode, or None to use the instance mode. Default is
+            ``None``.
+
+        Returns
+        -------
+        bool
+            Whether KOKKOS should be selected.
+
+        Raises
+        ------
+        ValueError
+            If the requested mode is unknown or an explicit on request lacks KOKKOS support.
+        """
         mode = self.kokkos if kokkos is None else kokkos
         if mode is None:
             return gpu > 0 and not self.package['gpu'] and self.package['kokkos_gpu']
@@ -88,25 +127,56 @@ class LAMMPS():
 
     @property
     def get_name(self):
+        """Return the name of this molecular dynamics backend.
+
+        Returns
+        -------
+        str
+            The string LAMMPS.
+        """
         return 'LAMMPS'
 
 
     def exec(self, input_file=None, output_file=None, omp=0, mpi=0, gpu=0, return_cmd=False, intel='off', opt='off', kokkos=None):
-        """
-        LAMMPS.exec
+        """Build a LAMMPS launch command or run it in the work directory.
 
-        Execute LAMMPS
+        Parameters
+        ----------
+        input_file : str, list of str or None
+            Input script or partition input scripts. None uses the instance
+            name. Default is ``None``.
+        output_file : str or None
+            Output log filename. None uses the instance name. Default is
+            ``None``.
+        omp : int
+            Number of OpenMP threads. Zero delegates to the backend command
+            configuration. Default is ``0``.
+        mpi : int
+            Number of MPI ranks. Zero uses the serial launch path when
+            executing a single input. Default is ``0``.
+        gpu : int
+            Number of requested GPUs. Default is ``0``.
+        return_cmd : bool
+            Return launch information without running LAMMPS. Default is
+            ``False``.
+        intel : str
+            Intel package option, such as off or auto. Default is ``'off'``.
+        opt : str
+            OPT package option, such as off or auto. Default is ``'off'``.
+        kokkos : {'auto', 'on', 'off'} or None
+            KOKKOS mode override. None uses instance selection. Default is
+            ``None``.
 
-        Optional args:
-            input_file: Input file path (str)
-            output_file: Output file (str)
-            omp: Number of openMP thread (int)
-            mpi: Number of MPI process (int)
-            gpu: Number of GPUs per node (int)
-            kokkos: on, off or auto; without an override, use the default GPU fallback
+        Returns
+        -------
+        subprocess.CompletedProcess or str
+            Process status after execution, or the rendered shell command when
+            return_cmd is true.
 
-        Return:
-            Return args of subprocess.run()
+        Notes
+        -----
+        Package selection depends on the executable's detected accelerator
+        support.
         """
 
         input_file = input_file if input_file else self.input_file
@@ -237,6 +307,64 @@ class LAMMPS():
             omp=0, mpi=0, gpu=0, intel='off', opt='off',
             kokkos=None):
 
+        """Generate LAMMPS input, execute the workflow, and read the final state.
+
+        Parameters
+        ----------
+        md : MD
+            Workflow and filenames consumed by the input writer. The data file
+            and any trajectory or restart files referenced by its stages must
+            be available before execution.
+        mol : rdkit.Chem.Mol or None
+            Molecule to update from the final dump, if supplied. Its selected
+            conformer and atom order must match the dump. Default is ``None``.
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        input_file : str or None
+            Input script override. Default is ``None``.
+        output_file : str or None
+            Run log override. Default is ``None``.
+        last_data : str or None
+            Expected final data filename override. None uses md.write_data.
+            Default is ``None``.
+        last_str : str or None
+            Expected final trajectory filename override. None uses md.outstr.
+            Default is ``None``.
+        omp : int
+            Number of OpenMP threads. Zero delegates to the backend command
+            configuration. Default is ``0``.
+        mpi : int
+            Number of MPI ranks. Zero uses the serial launch path when
+            executing a single input. Default is ``0``.
+        gpu : int
+            Number of requested GPUs. Default is ``0``.
+        intel : str
+            Intel package option, such as off or auto. Default is ``'off'``.
+        opt : str
+            OPT package option, such as off or auto. Default is ``'off'``.
+        kokkos : {'auto', 'on', 'off'} or None
+            KOKKOS mode override. None uses instance selection. Default is
+            ``None``.
+
+        Returns
+        -------
+        rdkit.Chem.Mol or None
+            Resulting molecule when supplied, or None when no molecule was
+            passed.
+
+        Raises
+        ------
+        core.utils.RadonPyError
+            If paths conflict, LAMMPS exits unsuccessfully, or an expected final file is missing.
+
+        Notes
+        -----
+        Existing final output files are renamed to .bak.<uuid> before
+        launching. Final output paths cannot overlap protected inputs or other
+        run files. Configured final files must exist after a successful
+        process. Atom coordinates and velocities are updated on the supplied
+        molecule before periodic recentering may return a copy.
+        """
         input_file = input_file if input_file else self.input_file
         output_file = output_file if output_file else self.output_file
         last_data = last_data if last_data else md.write_data
@@ -340,6 +468,13 @@ class LAMMPS():
 
 
     def check_package(self):
+        """Check package.
+
+        Returns
+        -------
+        bool
+            True when the check succeeds and False otherwise.
+        """
         check_omp = False
         check_intel = False
         check_opt = False
@@ -454,6 +589,13 @@ class LAMMPS():
 
     def get_version(self):
 
+        """Return version.
+
+        Returns
+        -------
+        str
+            Version inferred from the executable's help output.
+        """
         ver = None
         try:
             cmd = [self.solver_path, '-h']
@@ -496,24 +638,34 @@ class LAMMPS():
         
 
     def make_dat(self, mol, confId=0, file_name=None, dir_name=None, velocity=True, temp=300, drude=False, cl_param_list=[]):
-        """
-        LAMMPS.make_dat
+        """Build dat.
 
         Make a LAMMPS data file from MD object
 
-        Args:
-            mol: RDKit Mol object
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+        confId : int
+            Target conformer ID. Default is ``0``.
+        file_name : str or None
+            Name of a topology file. Default is ``None``.
+        dir_name : str or None
+            Directory name. Default is ``None``.
+        velocity : bool
+            Generate initial velocity. Default is ``True``.
+        temp : float
+            Temperature of initial velocity (float, K). Default is ``300``.
+        drude : bool
+            Polarizable Drude model. Default is ``False``.
+        cl_param_list : sequence
+            Additional cross-linking parameter records for LAMMPS input.
+            Default is ``[]``.
 
-        Optional args:
-            confId: Target conformer ID
-            file_name: Name of a topology file (str)
-            dir_name: Directory name (str)
-            velocity: Generate initial velocity (boolean)
-            temp: Temperature of initial velocity (float, K)
-            drude: Polarizable Drude model (boolean)
-
-        Return:
-            Path of data file
+        Returns
+        -------
+        str
+            Filename selected for the serialized LAMMPS data.
         """
 
         file_name = file_name if file_name is not None else self.dat_file
@@ -526,20 +678,25 @@ class LAMMPS():
 
 # CL modification **************************************************
     def make_input(self, md, file_name=None, dir_name=None):
-        """
-        LAMMPS.make_input
+        """Translate an MD workflow into LAMMPS commands and write the input
+        script.
 
         Make a LAMMPS input file from MD object
 
-        Args:
-            md: MD object
+        Parameters
+        ----------
+        md : MD
+            Workflow and force-field settings consumed by the serializer.
+        file_name : str or None
+            Output script name override. Default is ``None``.
+        dir_name : str or None
+            Directory override. Default is ``None``.
 
-        Optional args:
-            file_name: Name of an input file
-            dir_name: Directory name
-
-        Return:
-            Strings of content in input files
+        Returns
+        -------
+        str or None
+            Input script filename, or None on early rejection of a workflow
+            stage.
         """
 
         apply_profile(md)
@@ -940,6 +1097,21 @@ class LAMMPS():
 
 
     def update_thermo_style(self, md, wf, i, indata, unfix):
+        """Update thermo style.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+        """
         indata.append('thermo_style custom %s' % ' '.join([*md.thermo_style, *wf.thermo_style]))
         indata.append('thermo_modify flush yes')
         if wf.thermo_freq is not None:
@@ -951,10 +1123,44 @@ class LAMMPS():
     def make_input_drude(self, md, indata):
         # Under development
 
+        """Build input drude.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        indata : list of str
+            Input script lines accumulated so far.
+
+        Returns
+        -------
+        list of str
+            Input commands with the Drude setup appended.
+        """
         return indata
 
 
     def make_input_deform(self, md, wf, i, indata, unfix):
+        """Build input deform.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         if wf.deform == 'scale':
             if wf.ensemble in ['nvt', 'nve']:
                 if wf.deform_axis == 'x':
@@ -1070,6 +1276,28 @@ class LAMMPS():
 
 
     def make_input_efield(self, md, wf, i, indata, unfix, nounfix=False):
+        """Build input efield.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+        nounfix : bool
+            Enable nounfix when true. Default is ``False``.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         evalue = wf.efield_value if wf.efield_freq == 0.0 and wf.efield_rate == 0.0 else 'v_efac'
         if wf.efield_axis == 'x':
             ex = evalue
@@ -1121,6 +1349,26 @@ class LAMMPS():
 
 
     def make_input_dipole(self, md, wf, i, indata, unfix):
+        """Build input dipole.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         indata.append('compute dipole%i all dipole/chunk cmol%i' % (i+1, i+1))
         indata.append('variable mux equal sum(c_dipole%i[1])' % (i+1))
         indata.append('variable muy equal sum(c_dipole%i[2])' % (i+1))
@@ -1135,6 +1383,26 @@ class LAMMPS():
 
 
     def make_input_rg(self, md, wf, i, indata, unfix):
+        """Build input rg.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         indata.append('compute gyr%i all gyration/chunk cmol%i' % (i+1, i+1))
         indata.append('fix rg%i all ave/time 1 %i %i c_gyr%i file %s mode vector' % (i+1, wf.rg_ave_length, wf.rg_ave_length, i+1, wf.rg_file))
 
@@ -1145,6 +1413,26 @@ class LAMMPS():
 
 
     def make_input_msd(self, md, wf, i, indata, unfix):
+        """Build input msd.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         indata.append('compute msd%i all msd com yes average no' % (i+1))
         indata.append('fix msd%i all ave/time 1 %i %i c_msd%i[4] mode scalar' % (i+1, md.thermo_freq, md.thermo_freq, i+1))
         indata.append('variable msd equal f_msd%i' % (i+1))
@@ -1162,6 +1450,26 @@ class LAMMPS():
 
 
     def make_input_variable(self, md, wf, i, indata, unfix):
+        """Build input variable.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         for n, s, a in zip(wf.variable_name, wf.variable_style, wf.variable_args):
             indata.append('variable %s %s %s' % (n, s, ' '.join(a)))
 
@@ -1169,6 +1477,28 @@ class LAMMPS():
 
 
     def make_input_timeave(self, md, wf, i, indata, unfix, nounfix=False):
+        """Build input timeave.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+        nounfix : bool
+            Enable nounfix when true. Default is ``False``.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         if wf.timeave_name is None:
             wf.timeave_name = 'ave%i' % (i+1)
 
@@ -1185,11 +1515,53 @@ class LAMMPS():
 
     def make_input_atomave(self, md, wf, i, indata, unfix, nounfix=False):
         # Under development
+        """Build input atomave.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+        nounfix : bool
+            Enable nounfix when true. Default is ``False``.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``.
+        """
         return indata, unfix
 
 
 # CL modification **************************************************
     def make_input_bcreate(self, md, wf, i, indata, unfix):
+        """Build input bcreate.
+
+        Parameters
+        ----------
+        md : MD
+            Molecular dynamics workflow configuration.
+        wf : Dynamics or Minimize
+            Stage of the MD workflow being configured.
+        i : int
+            Current workflow-stage index used in generated LAMMPS identifiers.
+        indata : list of str
+            Input script lines accumulated so far.
+        unfix : list of str
+            Cleanup commands accumulated for the current stage.
+
+        Returns
+        -------
+        tuple
+            In order: ``indata``, ``unfix``, ``i``.
+        """
         for j, param in enumerate(wf.bcreate_params):
             if 'aconstrain_min' in param and 'aconstrain_max' in param:
                 fix_command = 'bond/create/angle'
@@ -1224,23 +1596,22 @@ class LAMMPS():
 
 
     def read_traj_last(self, filename, b_size=64):
-        """
-        LAMMPS.read_traj_last
+        """Read trajectory last.
 
         tail command like reading routine of trajectory data
 
-        Args:
-            filename: Path of trajectory file
+        Parameters
+        ----------
+        filename : str
+            Path of trajectory file.
+        b_size : int
+            Buffer size. Default is ``64``.
 
-        Optional args:
-            b_size: buffer size
-
-        Return:
-            Unwrapped atomic coordinates
-            Wrapped atomic coordinates
-            Cell lengths
-            Atomic velocities
-            Force on atoms
+        Returns
+        -------
+        tuple of numpy.ndarray
+            Unwrapped coordinates, wrapped coordinates, cell bounds,
+            velocities, and forces for the last frame.
         """
 
         line = b''
@@ -1321,20 +1692,27 @@ class LAMMPS():
 
 
     def read_traj_simple(self, filename):
-        """
-        LAMMPS.read_traj_simple
+        """Read positions, velocities, and forces from a final LAMMPS dump.
 
         Simple reading routine of trajectory data
 
-        Args:
-            filename: Path of trajectory file
+        Parameters
+        ----------
+        filename : str
+            Path of trajectory file.
 
-        Return:
-            Unwrapped atomic coordinates
-            Wrapped atomic coordinates
-            Cell lengths
-            Atomic velocities
-            Force on atoms
+        Returns
+        -------
+        unwrapped : numpy.ndarray
+            Unwrapped coordinates, shape (n_atoms, 3), in angstroms.
+        wrapped : numpy.ndarray
+            Wrapped coordinates, shape (n_atoms, 3), in angstroms.
+        cell : numpy.ndarray
+            Three lower and upper box bounds in angstroms.
+        velocity : numpy.ndarray
+            Atomic velocities in Å/fs.
+        force : numpy.ndarray
+            Atomic forces in kcal/(mol Å).
         """
 
         with open(filename, "r") as fh:
@@ -1421,6 +1799,18 @@ class LAMMPS():
 
     def get_tip_types(self, mol):
 
+        """Return tip types.
+
+        Parameters
+        ----------
+        mol : rdkit.Chem.Mol
+            Molecule on which to operate.
+
+        Returns
+        -------
+        list
+            Atom type records selected for supported TIP water interactions.
+        """
         if mol is None:
             return []
         
@@ -1437,13 +1827,17 @@ class LAMMPS():
 
 
 def check_mpirun(mpi):
-    """Check if mpirun is available
- 
-     Args:
-         mpi: Number of cpus to use
- 
-     Return:
-         mpi: Number of cpus to use
+    """Check if mpirun is available.
+
+    Parameters
+    ----------
+    mpi : int
+        Number of cpus to use.
+
+    Returns
+    -------
+    int
+        MPI process count after checking the launcher configuration.
     """
     try:
         mpi_exec = const.mpi_cmd.split()[0] if const.mpi_cmd else 'mpirun'
@@ -1466,7 +1860,33 @@ def check_mpirun(mpi):
 ###########################################
 
 class Analyze():
+    """Read LAMMPS thermodynamic logs and calculate trajectory and ensemble
+    properties.
+
+    Parameters
+    ----------
+    log_file : str or path-like or None
+        Path to the thermodynamic log. Default is ``'radon_md.log'``.
+    ignore_log : sequence of str
+        Log message prefixes or entries to exclude while reading output.
+        Default is ``[]``.
+    **kwargs : dict
+        Read here: ``in_file`` (default ``'radon_md.dump'``), ``dat_file``
+        (default ``'radon_md_lmp.data'``), ``traj_file`` (default
+        ``'radon_md.dump'``), ``rg_file`` (default ``'rg.profile'``),
+        ``pdb_file`` (default ``'topology.pdb'``), ``totene_sma_sd_crit``
+        (default ``0.0005``), ``kinene_sma_sd_crit`` (default ``0.0005``),
+        ``ebond_sma_sd_crit`` (default ``0.001``), ``eangle_sma_sd_crit``
+        (default ``0.001``), ``edihed_sma_sd_crit`` (default ``0.002``),
+        ``evdw_sma_sd_crit`` (default ``30.0``), ``ecoul_sma_sd_crit`` (default
+        ``None``), ``elong_sma_sd_crit`` (default ``0.001``),
+        ``dens_sma_sd_crit`` (default ``0.001``), ``rg_sd_crit`` (default
+        ``0.01``), ``diffc_sma_sd_crit`` (default ``None``), ``Cp_sma_sd_crit``
+        (default ``None``), ``compress_sma_sd_crit`` (default ``None``),
+        ``volexp_sma_sd_crit`` (default ``None``).
+    """
     def __init__(self, log_file='radon_md.log', ignore_log=[], **kwargs):
+        """Initialize Analyze. See the class docstring for parameters."""
         self.dfs = self.read_log(log_file, ignore_log=ignore_log)
         self.log_file = log_file
         self.in_file = kwargs.get('in_file', 'radon_md.dump')
@@ -1523,16 +1943,20 @@ class Analyze():
 
 
     def read_log(self, log_file, ignore_log=[]):
-        """
-        lammps.Analyze.read_log
+        """Read thermodynamic data from a log file.
 
-        Read thermodynamic data from a log file
+        Parameters
+        ----------
+        log_file : str or path-like or None
+            Path of log file.
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
 
-        Args:
-            log_file: Path of log file
-
-        Return:
-            Array of Pandas Data Frame
+        Returns
+        -------
+        list of pandas.DataFrame
+            One table per readable thermo section.
         """
 
         with open(log_file, "r") as fh:
@@ -1550,16 +1974,22 @@ class Analyze():
 
     @classmethod
     def parse_thermo(cls, log_data, ignore_log=[]):
-        """
-        lammps.Analyze.parse_thermo
+        """Parse thermo.
 
         Parser of thermodynamic data in a log file
 
-        Args:
-            log_data: Strings of log data
+        Parameters
+        ----------
+        log_data : str
+            Strings of log data.
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
 
-        Return:
-            Array of Pandas Data Frame
+        Returns
+        -------
+        list of pandas.DataFrame
+            Tables for parsed thermo sections in log order.
         """
 
         d_flag = 0
@@ -1611,26 +2041,39 @@ class Analyze():
 
     def analyze_thermo(self, target, init=2000, last=None, width=2000,
                     ylabel=None, conv_a=1.0, conv_b=0.0, printout=False, save=None):
-        """
-        LAMMPS.analyze_thermo
+        """Summarize a thermo property and its convergence over a frame window.
 
         Analyze thermodynamic propeties in a log file
 
-        Args:
-            target: Target property
+        Parameters
+        ----------
+        target : str
+            Name of the thermo column to summarize.
+        init : int
+            Initial step. Default is ``2000``.
+        last : int or None
+            Last step. Default is ``None``.
+        width : int
+            Width of steps to use for the average, variance, and covariance
+            calculations. Default is ``2000``.
+        ylabel : str or None
+            Label of y-axis in the output plot. Default is ``None``.
+        conv_a : float
+            Conversion factor of property: prop_c = conv_a * prop + conv_b.
+            Default is ``1.0``.
+        conv_b : float
+            Conversion factor of property: prop_c = conv_a * prop + conv_b.
+            Default is ``0.0``.
+        printout : bool
+            Printout analyzed data for STDOUT. Default is ``False``.
+        save : str or None
+            Dir path to save analyzed data. Default is ``None``.
 
-        Optional args:
-            init: Initial step (int)
-            last: Last step (int)
-            width: Width of steps to use for the average, variance, and covariance calculations (int)
-            ylabel: Label of y-axis in the output plot (str)
-            timestep: Conversion factor of timestep -> ps (float)
-            conv_a, conv_b: Conversion factor of property: prop_c = conv_a * prop + conv_b (float)
-            printout: Printout analyzed data for STDOUT (boolean)
-            save: Dir path to save analyzed data (str)
-
-        Return:
-            Analyzed results
+        Returns
+        -------
+        dict or None
+            Property statistics and convergence diagnostics, or None when the
+            requested data are unavailable.
         """
 
         thermo_df = self.dfs[-1]
@@ -1688,40 +2131,62 @@ class Analyze():
     def analyze_thermo_fluctuation(self, func, target=-1, temp=None, press=1.0, mass=None, f_width=2000,
             init=2000, last=None, width=2000, name='img', ylabel=None, conv_a=1.0, conv_b=0.0,
             printout=False, save=None):
-        """
-        lammps.Analyze.analyze_thermo_fluctuation
+        """Analyze a thermodynamic estimator over one or more windows.
 
         Analyze thermodynamic fluctiation propeties in a log file
 
-        Args:
-            func: Function object of thermodynamic fluctiation propeties
-                lammps.Analyze.heat_capacity_Cp
-                lammps.Analyze.heat_capacity_Cv
-                lammps.Analyze.heat_capacity_Cv_NVT
-                lammps.Analyze.isothermal_compressibility
-                lammps.Analyze.isentropic_compressibility
-                lammps.Analyze.bulk_modulus
-                lammps.Analyze.isentropic_bulk_modulus
-                lammps.Analyze.speed_of_sound
-                lammps.Analyze.volume_expansion
-                lammps.Analyze.linear_expansion
+        Parameters
+        ----------
+        func : callable
+            Function object of thermodynamic fluctiation propeties
+            lammps.Analyze.heat_capacity_Cp lammps.Analyze.heat_capacity_Cv
+            lammps.Analyze.heat_capacity_Cv_NVT
+            lammps.Analyze.isothermal_compressibility
+            lammps.Analyze.isentropic_compressibility
+            lammps.Analyze.bulk_modulus lammps.Analyze.isentropic_bulk_modulus
+            lammps.Analyze.speed_of_sound lammps.Analyze.volume_expansion
+            lammps.Analyze.linear_expansion.
+        target : int
+            Log segment position to use for the fluctuation calculation.
+            Default is ``-1``.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        f_width : int
+            Analysis window size for fluctuation calculations. Default is
+            ``2000``.
+        init : int
+            Initial step. Default is ``2000``.
+        last : int or None
+            Last step. Default is ``None``.
+        width : int
+            Width of steps to use for the average, variance, and covariance
+            calculations. Default is ``2000``.
+        name : str
+            Output file name. Default is ``'img'``.
+        ylabel : str or None
+            Label of y-axis in the output plot. Default is ``None``.
+        conv_a : float
+            Conversion factor of property: prop_c = conv_a * prop + conv_b.
+            Default is ``1.0``.
+        conv_b : float
+            Conversion factor of property: prop_c = conv_a * prop + conv_b.
+            Default is ``0.0``.
+        printout : bool
+            Printout analyzed data for STDOUT. Default is ``False``.
+        save : str or None
+            Dir path to save analyzed data. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-            width: Width of steps to use for the average, variance, and covariance calculations (int)
-            name: Output file name (str)
-            ylabel: Label of y-axis in the output plot (str)
-            timestep: Conversion factor of timestep -> ps (float)
-            conv_a, conv_b: Conversion factor of property: prop_c = conv_a * prop + conv_b (float)
-            printout: Printout analyzed data for STDOUT (boolean)
-            save: Dir path to save analyzed data (str)
-
-        Return:
-            Analyzed results
+        Returns
+        -------
+        dict or None
+            Fluctuation estimate and convergence diagnostics, or None if the
+            calculation cannot proceed.
         """
 
         thermo_df = self.dfs[target]
@@ -1793,24 +2258,32 @@ class Analyze():
 
     @classmethod
     def heat_capacity_Cp(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.heat_capacity_Cp
+        """Estimate specific isobaric heat capacity from enthalpy fluctuations.
 
         Calculate isobaric specific heat capacity from thermodynamic data in a log file
         Cp = Var(H)/(m*kB*T**2)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isobaric heat capacity (float, J/(kg K))
+        Returns
+        -------
+        float
+            Heat capacity at constant pressure, in J/(kg K).
         """
 
         if 'Volume' in thermo_df.columns:
@@ -1837,24 +2310,32 @@ class Analyze():
 
     @classmethod
     def heat_capacity_Cv(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.heat_capacity_Cv
+        """Estimate specific isochoric heat capacity from isobaric properties.
 
         Calculate isochoric specific heat capacity from thermodynamic data in a log file
         Cv = Cp - V*T*alpha_P**2 / (beta_T * m)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isochoric heat capacity (float, J/(kg K))
+        Returns
+        -------
+        float
+            Heat capacity at constant volume, in J/(kg K).
         """
 
         if 'Volume' in thermo_df.columns:
@@ -1881,23 +2362,32 @@ class Analyze():
 
     @classmethod
     def heat_capacity_Cv_NVT(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.heat_capacity_Cv_NVT
+        """Estimate specific isochoric heat capacity using energy fluctuations.
 
         Calculate isochoric specific heat capacity from thermodynamic data in a log file (for NVT)
         Cv = Var(U)/(m*kB*T)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure setting. Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isobaric heat capacity (float, J/(kg K))
+        Returns
+        -------
+        float
+            Heat capacity at constant volume, in J/(kg K).
         """
 
         if 'Volume' in thermo_df.columns:
@@ -1925,22 +2415,31 @@ class Analyze():
 
     @classmethod
     def isothermal_compressibility(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.isothermal_compressibility
+        """Calculate isothermal compressibility from thermodynamic data in a log
+        file.
 
-        Calculate isothermal compressibility from thermodynamic data in a log file
         beta_T = Var(V)/(V*kB*T)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure setting. Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isothermal compressibility (float, Pa**-1 = m s**2 / kg)
+        Returns
+        -------
+        float
+            Isothermal compressibility in Pa**-1.
         """
 
         if 'Volume' in thermo_df.columns:
@@ -1961,24 +2460,32 @@ class Analyze():
 
     @classmethod
     def isentropic_compressibility(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.isentropic_compressibility
+        """Calculate isentropic (or adiabatic) compressibility from thermodynamic
+        data in a log file.
 
-        Calculate isentropic (or adiabatic) compressibility from thermodynamic data in a log file
         beta_S = bata_T*Cv/Cp
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isentropic compressibility (float, Pa**-1 = m s**2 / kg)
+        Returns
+        -------
+        float
+            Isentropic compressibility in Pa**-1.
         """
 
         Cp = cls.heat_capacity_Cp(thermo_df, temp=temp, press=press, mass=mass, init=init, last=last)
@@ -1992,22 +2499,31 @@ class Analyze():
 
     @classmethod
     def bulk_modulus(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.bulk_modulus
+        """Calculate (isothermal) bulk modulus from thermodynamic data in a log
+        file.
 
-        Calculate (isothermal) bulk modulus from thermodynamic data in a log file
         K_T = 1/beta_T
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure setting. Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            bulk modulus (float, Pa = kg / (m s**2))
+        Returns
+        -------
+        float
+            Isothermal bulk modulus in Pa.
         """
 
         return 1 / cls.isothermal_compressibility(thermo_df, temp=temp, init=init, last=last)
@@ -2015,24 +2531,32 @@ class Analyze():
 
     @classmethod
     def isentropic_bulk_modulus(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.isentropic_bulk_modulus
+        """Calculate isentropic bulk modulus from thermodynamic data in a log
+        file.
 
-        Calculate isentropic bulk modulus from thermodynamic data in a log file
         K_S = 1/beta_S
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            isentropic bulk modulus (float, Pa = kg / (m s**2))
+        Returns
+        -------
+        float
+            Isentropic bulk modulus in Pa.
         """
 
         return 1 / cls.isentropic_compressibility(thermo_df, temp=temp, press=press, mass=mass, init=init, last=last)
@@ -2040,24 +2564,32 @@ class Analyze():
 
     @classmethod
     def speed_of_sound_lq(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.speed_of_sound_lq
+        """Calculate speed of sound as a liquid from thermodynamic data in a log
+        file.
 
-        Calculate speed of sound as a liquid from thermodynamic data in a log file
         The Newton–Laplace equation: c = sqrt(1/(rho*beta_S)) or c = sqrt(K_S/rho)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Mass (If None, mass in thermodynamic data (density*volume) is used)
+            (float, kg). Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            mass: Mass (If None, mass in thermodynamic data (density*volume) is used) (float, kg)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            speed of sound (float, m/s)
+        Returns
+        -------
+        float
+            Liquid sound speed in m/s.
         """
 
         beta_S = cls.isentropic_compressibility(thermo_df, temp=temp, press=press, mass=mass, init=init, last=last) # m s**2 / kg
@@ -2073,23 +2605,31 @@ class Analyze():
 
     @classmethod
     def volume_expansion(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.volume_expansion
+        """Calculate (isobaric volumetric) thermal expansion coefficient from
+        thermodynamic data in a log file.
 
-        Calculate (isobaric volumetric) thermal expansion coefficient from thermodynamic data in a log file
         alpha_P = Cov(V, H) / (V*kB*T**2)
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            volume expansion (float, K**-1)
+        Returns
+        -------
+        float
+            Volumetric expansion coefficient in K**-1.
         """
 
         if 'Volume' in thermo_df.columns:
@@ -2114,23 +2654,31 @@ class Analyze():
 
     @classmethod
     def linear_expansion(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.linear_expansion
+        """Calculate (isotropic, isobaric) linear expansion coefficient from
+        thermodynamic data in a log file.
 
-        Calculate (isotropic, isobaric) linear expansion coefficient from thermodynamic data in a log file
         alpha_lP = alpha_P / 3
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            linear expansion (float, K**-1)
+        Returns
+        -------
+        float
+            Isotropic linear expansion coefficient in K**-1.
         """
 
         return cls.volume_expansion(thermo_df, temp=temp, press=press, init=init, last=last) / 3
@@ -2138,23 +2686,31 @@ class Analyze():
 
     @classmethod
     def linear_expansion_aniso(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.linear_expansion_aniso
+        """Calculate anisotropic (isobaric) linear expansion coefficient from
+        thermodynamic data in a log file.
 
-        Calculate anisotropic (isobaric) linear expansion coefficient from thermodynamic data in a log file
         alpha_lP = alpha_P / 3
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            linear expansion x, y, z (float, K**-1)
+        Returns
+        -------
+        tuple
+            In order: ``alpha_Lx``, ``alpha_Ly``, ``alpha_Lz``.
         """
 
         Lx = thermo_df['Lx'].to_numpy() * 1e-10 # Angstrom -> m
@@ -2187,23 +2743,32 @@ class Analyze():
 
     @classmethod
     def self_diffusion(cls, thermo_df, temp=None, press=1.0, mass=None, init=0, last=None):
-        """
-        LAMMPS.self_diffusion
+        """Calculate self-diffusion coefficient from thermodynamic data in a log
+        file.
 
-        Calculate self-diffusion coefficient from thermodynamic data in a log file
         D = 1/6 * d(MSD)/dt
 
-        Args:
-            thermo_df: Pandas Data Frame of thermodynamic data
+        Parameters
+        ----------
+        thermo_df : pandas.DataFrame
+            Pandas Data Frame of thermodynamic data.
+        temp : float or None
+            Temperature (If None, temperature in thermodynamic data is used)
+            (float, K). Default is ``None``.
+        press : float
+            Pressure (float, atm). Default is ``1.0``.
+        mass : float or None
+            Atomic mass in unified atomic mass units. Default is ``None``.
+        init : int
+            Initial step. Default is ``0``.
+        last : int or None
+            Last step. Default is ``None``.
 
-        Optional args:
-            temp: Temperature (If None, temperature in thermodynamic data is used) (float, K)
-            press: Pressure (float, atm)
-            init: Initial step (int)
-            last: Last step (int)
-
-        Return:
-            self-diffusion coefficient (float, m**2/s)
+        Returns
+        -------
+        float
+            Diffusion coefficient in m²/s from the mean-square displacement
+            slope.
         """
 
         MSD = thermo_df['v_msd'].to_numpy() * 1e-20 # Angstrom^2 -> m^2
@@ -2216,6 +2781,22 @@ class Analyze():
 
     def read_traj(self, traj_file=None, pdb_file=None, traj_type=None):
 
+        """Read trajectory.
+
+        Parameters
+        ----------
+        traj_file : str or None
+            Path used for trajectory file. Default is ``None``.
+        pdb_file : str or None
+            Path used for PDB file. Default is ``None``.
+        traj_type : str or None
+            Trajectory format override. Default is ``None``.
+
+        Returns
+        -------
+        mdtraj.Trajectory or None
+            Loaded trajectory or None when unavailable.
+        """
         if not mdtraj_avail:
             utils.radon_print('mdtraj is not available. You can use read_traj by "conda install -c conda-forge mdtraj"', level=3)
             return None
@@ -2243,6 +2824,50 @@ class Analyze():
     def analyze_traj(self, traj, prop, conv_a=1.0, conv_b=0.0, ylabel=None, temp=300, periodic=False, charges=None, enthalpy=None,
                      init=1000, last=None, width=1000, printout=True, save=None):
 
+        """Calculate and summarize a property from a loaded trajectory.
+
+        Parameters
+        ----------
+        traj : mdtraj.Trajectory
+            Loaded trajectory used for the calculation.
+        prop : str
+            Trajectory property selector.
+        conv_a : float
+            Multiplicative conversion factor for the logged values. Default is
+            ``1.0``.
+        conv_b : float
+            Additive conversion offset for the logged values. Default is
+            ``0.0``.
+        ylabel : str or None
+            Axis label for the plot. Default is ``None``.
+        temp : float
+            Temperature in kelvin. Default is ``300``.
+        periodic : bool
+            Enable periodic when true. Default is ``False``.
+        charges : array_like or None
+            Atomic partial charges, when required by the property. Default is
+            ``None``.
+        enthalpy : array_like or None
+            Optional enthalpy samples supplied to the selected trajectory
+            analysis. Default is ``None``.
+        init : int
+            Starting position of the analysis window. Default is ``1000``.
+        last : int or None
+            Stopping position of the analysis window. Default is ``None``.
+        width : int
+            Number of samples in the rolling analysis window. Default is
+            ``1000``.
+        printout : bool
+            Enable printout when true. Default is ``True``.
+        save : str or None
+            Directory for optional analysis outputs. Default is ``None``.
+
+        Returns
+        -------
+        dict
+            Summary and convergence diagnostics for the calculated trajectory
+            property.
+        """
         if not mdtraj_avail:
             utils.radon_print('mdtraj is not available. You can use analyze_traj by "conda install -c conda-forge mdtraj"', level=3)
             return None, None
@@ -2426,16 +3051,17 @@ class Analyze():
 
     @classmethod
     def read_ave(cls, ave_file):
-        """
-        LAMMPS.read_ave
+        """Read average data file.
 
-        Read average data file
+        Parameters
+        ----------
+        ave_file : str or path-like
+            Path of average data file.
 
-        Args:
-            ave_file: Path of average data file
-
-        Return:
-            Array of Pandas Data Frame
+        Returns
+        -------
+        pandas.DataFrame
+            Parsed average data.
         """
 
         with open(ave_file, "r") as fh:
@@ -2452,16 +3078,19 @@ class Analyze():
 
     @classmethod
     def parse_ave(cls, ave_data):
-        """
-        LAMMPS.parse_ave
+        """Parse ave.
 
         Parser of average data file
 
-        Args:
-            ave_data: Strings of average data
+        Parameters
+        ----------
+        ave_data : str
+            Strings of average data.
 
-        Return:
-            Array of Pandas Data Frame or Panel
+        Returns
+        -------
+        pandas.DataFrame
+            Table of results.
         """
         header = 0
         header1 = []
@@ -2521,6 +3150,26 @@ class Analyze():
 
     def calc_rg(self, rg_file=None, ave_type=0, init=-2000, last=None):
 
+        """Calculate rg.
+
+        Parameters
+        ----------
+        rg_file : str or None
+            Radius-of-gyration profile path override. Default is ``None``.
+        ave_type : int
+            Selector for how radius-of-gyration values are averaged. Default is
+            ``0``.
+        init : int
+            Starting position of the analysis window. Default is ``-2000``.
+        last : int or None
+            Stopping position of the analysis window. Default is ``None``.
+
+        Returns
+        -------
+        dict or None
+            Radius-of-gyration statistics, or None when the requested data are
+            unavailable.
+        """
         if rg_file is None: rg_file = self.rg_file
         df = self.read_ave(rg_file)
         if df is None:
@@ -2553,6 +3202,18 @@ class Analyze():
 
     def get_partial_charges(self, dat_file=None):
 
+        """Return partial charges.
+
+        Parameters
+        ----------
+        dat_file : str or None
+            Path used for dat file. Default is ``None``.
+
+        Returns
+        -------
+        numpy.ndarray
+            Partial charges in atom order.
+        """
         if dat_file is None:
             dat_file = self.dat_file
         with open(dat_file, "r") as f:
@@ -2579,6 +3240,39 @@ class Analyze():
     def get_all_prop(self, temp=300.0, press=1.0, width=2000, init=2000, last=None, f_width=2000,
                 printout=False, save=False, save_name='analyze', do_traj=True):
 
+        """Return all prop.
+
+        Parameters
+        ----------
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        press : float
+            Pressure setting. Default is ``1.0``.
+        width : int
+            Number of samples in the rolling analysis window. Default is
+            ``2000``.
+        init : int
+            Starting position of the analysis window. Default is ``2000``.
+        last : int or None
+            Stopping position of the analysis window. Default is ``None``.
+        f_width : int
+            Analysis window size for fluctuation calculations. Default is
+            ``2000``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : bool
+            Enable save when true. Default is ``False``.
+        save_name : str
+            Name used for saved analysis output. Default is ``'analyze'``.
+        do_traj : bool
+            Enable do trajectory when true. Default is ``True``.
+
+        Returns
+        -------
+        dict
+            Estimated properties computed from available thermo and trajectory
+            data.
+        """
         thermo_df = self.dfs[-1]
 
         if save:
@@ -2801,6 +3495,38 @@ class Analyze():
     def check_eq(self, do_analyze=False, temp=300.0, press=1.0, width=2000, init=2000, last=None, f_width=2000,
                 printout=False, save=False, save_name='analyze'):
 
+        """Check eq.
+
+        Parameters
+        ----------
+        do_analyze : bool
+            Enable do analyze when true. Default is ``False``.
+        temp : float
+            Temperature in kelvin. Default is ``300.0``.
+        press : float
+            Pressure setting. Default is ``1.0``.
+        width : int
+            Number of samples in the rolling analysis window. Default is
+            ``2000``.
+        init : int
+            Starting position of the analysis window. Default is ``2000``.
+        last : int or None
+            Stopping position of the analysis window. Default is ``None``.
+        f_width : int
+            Analysis window size for fluctuation calculations. Default is
+            ``2000``.
+        printout : bool
+            Enable printout when true. Default is ``False``.
+        save : bool
+            Enable save when true. Default is ``False``.
+        save_name : str
+            Name used for saved analysis output. Default is ``'analyze'``.
+
+        Returns
+        -------
+        bool
+            Whether the available convergence checks pass.
+        """
         if do_analyze:
             self.get_all_prop(temp=temp, press=press, printout=printout, width=width, init=init, last=last,
                 f_width=f_width,save=save, save_name=save_name, do_traj=False)
@@ -2952,6 +3678,31 @@ class Analyze():
 # CL modification ********************************************************************************
 def MolToLAMMPSdata(mol, file_name, confId=0, velocity=True, temp=300, drude=False, cl_param_list=[]):
 
+    """Write molecule topology and coordinates in LAMMPS data format.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    file_name : str
+        Name of the file.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    velocity : bool
+        Enable velocity when true. Default is ``True``.
+    temp : float
+        Temperature in kelvin. Default is ``300``.
+    drude : bool
+        Enable drude when true. Default is ``False``.
+    cl_param_list : sequence
+        Additional cross-linking parameter records for LAMMPS input. Default is
+        ``[]``.
+
+    Returns
+    -------
+    bool
+        True when the check succeeds and False otherwise.
+    """
     block, cmap_block = MolToLAMMPSdataBlock(mol, confId=confId, velocity=velocity, temp=temp, drude=drude, cl_param_list=cl_param_list)
     if block is None: return False
 
@@ -2980,6 +3731,29 @@ def MolToLAMMPSdata(mol, file_name, confId=0, velocity=True, temp=300, drude=Fal
 # CL modification ********************************************************************************
 def MolToLAMMPSdataBlock(mol, confId=0, velocity=True, temp=300, drude=False, cl_param_list=[]):
 
+    """Serialize a molecule into LAMMPS data sections.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    confId : int
+        RDKit conformer ID. Default is ``0``.
+    velocity : bool
+        Enable velocity when true. Default is ``True``.
+    temp : float
+        Temperature in kelvin. Default is ``300``.
+    drude : bool
+        Enable drude when true. Default is ``False``.
+    cl_param_list : sequence
+        Additional cross-linking parameter records for LAMMPS input. Default is
+        ``[]``.
+
+    Returns
+    -------
+    tuple
+        In order: ``lines``, ``cmap_lines``.
+    """
     unique_ptype = []
     p_mass = []
     p_coeff = []
@@ -3374,6 +4148,22 @@ def MolToLAMMPSdataBlock(mol, confId=0, velocity=True, temp=300, drude=False, cl
 def MolFromLAMMPSdata(file_name, bond_order=True,
     ff_style={'pair':'lj', 'bond':'harmonic', 'angle':'harmonic', 'dihedral':'fourier', 'improper':'cvff'}):
 
+    """Parse LAMMPS data and build an RDKit molecule with RadonPy fields.
+
+    Parameters
+    ----------
+    file_name : str
+        Name of the file.
+    bond_order : bool
+        Enable bond order when true. Default is ``True``.
+    ff_style : dict
+        Style names used when interpreting force-field coefficients.
+
+    Returns
+    -------
+    rdkit.Chem.Mol
+        Molecule after the operation.
+    """
     flag = 'init'
     flag2 = False
     n_data = {}

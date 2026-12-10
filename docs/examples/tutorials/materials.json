@@ -1,0 +1,20 @@
+{
+  "PE": {
+    "repeat": "*CC*",
+    "terminus": "*C",
+    "smoke_dp": 6,
+    "stereochemistry": false
+  },
+  "PS": {
+    "repeat": "*CC(c1ccccc1)*",
+    "terminus": "*C",
+    "smoke_dp": 3,
+    "stereochemistry": true
+  },
+  "PMMA": {
+    "repeat": "*CC(C)(C(=O)OC)*",
+    "terminus": "*C",
+    "smoke_dp": 3,
+    "stereochemistry": true
+  }
+}

@@ -6,6 +6,7 @@
 # sim.preset.tg module
 # ******************************************************************************
 
+"""Prepare cooling simulations and estimate glass-transition temperatures."""
 import os
 import glob
 import re
@@ -25,22 +26,55 @@ __version__ = '0.1.6'
 
 
 class EQMD(preset.Preset):
+    """Configure equilibration and cooling stages for glass-transition analysis.
+
+    Parameters
+    ----------
+    mol : rdkit.Chem.Mol
+        Molecule on which to operate.
+    prefix : str
+        Prefix for output filenames. Default is ``''``.
+    work_dir : str or None
+        Directory for working files. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    solver_path : str or None
+        Backend executable path override. Default is ``None``.
+    no_traj : bool
+        Suppress trajectory output when the preset supports that option.
+        Default is ``True``.
+    solver : str
+        Lammps or gromacs. Default is ``'lammps'``.
+    interaction_profile : {None, 'portable'}
+        None (RadonPy defaults) or 'portable' (str, for development and
+        validation) gromacs requires an explicit barostat ('Parrinello-Rahman'
+        or 'C-rescale') passed to exec.
+    **kwargs : dict
+        Read here: ``pre_in_file`` (default ``'%stg_pre.in' % self.prefix``),
+        ``pre_log_file`` (default ``'%stg_pre.log' % self.prefix``),
+        ``pre_dat_file`` (default ``'%stg_pre.data' % self.prefix``),
+        ``pre_pickle_file`` (default ``'%stg_pre.pickle' % self.prefix``),
+        ``pre_json_file`` (default ``'%stg_pre.json' % self.prefix``),
+        ``eq_in_file`` (default ``'%stg_eq.in' % self.prefix``),
+        ``eq_log_file`` (default ``'%stg_eq.log' % self.prefix``),
+        ``eq_dat_file`` (default ``'%stg_eq.data' % self.prefix``),
+        ``eq_pickle_file`` (default ``'%stg_eq.pickle' % self.prefix``),
+        ``eq_json_file`` (default ``'%stg_eq.json' % self.prefix``),
+        ``eq_restart_file`` (default ``'%stg_eq.rst' % self.prefix``),
+        ``csv_file`` (default ``'%stg.csv' % self.prefix``), ``in_file``
+        (default ``'%stg.in' % self.prefix``), ``log_file`` (default
+        ``'%stg.log' % self.prefix``), ``dat_file`` (default ``'%stg.data' %
+        self.prefix``), ``pickle_file`` (default ``'%stg.pickle' %
+        self.prefix``), ``json_file`` (default ``'%stg.json' % self.prefix``),
+        ``dump_file`` (default ``None``), ``xtc_file`` (default ``None``),
+        ``dump_file`` (default ``'%stg.dump' % self.prefix``), ``xtc_file``
+        (default ``'%stg.xtc' % self.prefix``), ``restart_file`` (default
+        ``'%stg.rst' % self.prefix``), ``rg_file`` (default ``'%stg.profile' %
+        self.prefix``). Forwarded to ``super().__init__``.
+    """
     def __init__(self, mol, prefix='', work_dir=None, save_dir=None, solver_path=None, no_traj=True,
                  solver='lammps', interaction_profile=None, **kwargs):
-        """
-        preset.eq.Equilibration
-
-        Base class of equilibration preset
-
-        Args:
-            mol: RDKit Mol object
-
-        Optional args:
-            solver: lammps or gromacs (str)
-            interaction_profile: None (RadonPy defaults) or 'portable' (str, for development and validation)
-                gromacs requires an explicit barostat
-                ('Parrinello-Rahman' or 'C-rescale') passed to exec
-        """
+        """Initialize EQMD. See the class docstring for parameters."""
         super().__init__(mol, prefix=prefix, work_dir=work_dir, save_dir=save_dir, solver_path=solver_path, **kwargs)
         self.solver = solver.lower()
         self.interaction_profile = interaction_profile
@@ -79,6 +113,37 @@ class EQMD(preset.Preset):
         self.rg_file     = kwargs.get('rg_file',     '%stg.profile' % self.prefix)
         
     def density_checker(self, t_start, t_stop, press=1.0, time_step=1.0, step=1e5, p_dump=1000, **kwargs):
+        """Set up a temperature-ramp density test.
+
+        Parameters
+        ----------
+        t_start : float
+            Starting temperature in kelvin.
+        t_stop : float
+            Ending temperature in kelvin.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``1.0``.
+        step : int
+            Number of steps to configure. Default is ``100000.0``.
+        p_dump : float
+            Pressure damping time in femtoseconds for real units. Default is
+            ``1000``.
+        **kwargs : dict
+            Read here: ``pre_dat_file`` (default ``self.pre_dat_file``),
+            ``pre_log_file`` (default ``self.pre_log_file``). Forwarded to
+            ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        Time steps of the density test are provided by step.
+        """
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
         md.cutoff_in = self.cutoff_in
@@ -102,6 +167,36 @@ class EQMD(preset.Preset):
         return md
     
     def equilibration(self, temp, press=1.0, time_step=1.0, step=5e5, p_dump=1000, **kwargs):
+        """Configure pre-cooling NPT equilibration.
+
+        Parameters
+        ----------
+        temp : float
+            Temperature in kelvin.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``1.0``.
+        step : int
+            Number of steps to configure. Default is ``500000.0``.
+        p_dump : float
+            Pressure damping time in femtoseconds for real units. Default is
+            ``1000``.
+        **kwargs : dict
+            Read here: ``eq_log_file`` (default ``self.eq_log_file``),
+            ``pre_dat_file`` (default ``self.pre_dat_file``),
+            ``set_init_velocity`` (default ``False``), ``eq_dat_file`` (default
+            ``self.eq_dat_file``). Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        Temperature and pressure are held at the specified values.
+        """
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
         md.cutoff_in = self.cutoff_in
@@ -128,11 +223,43 @@ class EQMD(preset.Preset):
         return md
 
     def step_wise(self, max_temp, min_temp, press=1.0, time_step=1.0, p_dump=1000, cooling_rate=1e3, interval_temp=10, **kwargs):
-        '''
-        max_temp = 1200
-        min_temp = 50
-        cooling_rate = 1e3 # 10 K/ cooling_rate[step]*time_step[fs]
-        '''
+        """Configure stepped cooling with holds and ramps.
+
+        Parameters
+        ----------
+        max_temp : float
+            Upper cooling temperature in kelvin.
+        min_temp : float
+            Lower cooling temperature in kelvin.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``1.0``.
+        p_dump : float
+            Pressure damping time in femtoseconds for real units. Default is
+            ``1000``.
+        cooling_rate : float
+            Nominal number of MD steps per temperature interval. Each stage uses
+            ``int(cooling_rate / 2)`` steps. Default is ``1000.0``.
+        interval_temp : float
+            Temperature interval in kelvin. Default is ``10``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``),
+            ``eq_dat_file`` (default ``self.eq_dat_file``), ``dat_file``
+            (default ``self.dat_file``). Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        For each temperature from ``np.arange(max_temp, min_temp, -interval_temp)``,
+        hold at that temperature and then ramp down by ``interval_temp``. Append a
+        final hold at ``min_temp``. Integer truncation can reduce the step count per
+        interval below ``cooling_rate``.
+        """
         step = int(cooling_rate/2)
         
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
@@ -167,11 +294,44 @@ class EQMD(preset.Preset):
         return md
     
     def quench(self, max_temp, min_temp, press=1.0, time_step=1.0, p_dump=1000, cooling_rate=1e3, interval_temp=10, **kwargs):
-        '''
-        max_temp = 1200
-        min_temp = 50
-        cooling_rate = 1e3 # 10 K/ cooling_rate[step]*time_step[fs]
-        '''
+        """Configure stepwise temperature changes with intervening holds.
+
+        Parameters
+        ----------
+        max_temp : float
+            Upper cooling temperature in kelvin.
+        min_temp : float
+            Lower cooling temperature in kelvin.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``1.0``.
+        p_dump : float
+            Pressure damping time in femtoseconds for real units. Default is
+            ``1000``.
+        cooling_rate : float
+            Nominal number of MD steps per temperature interval. Each stage uses
+            ``int(cooling_rate / 2)`` steps. Default is ``1000.0``.
+        interval_temp : float
+            Temperature interval in kelvin. Default is ``10``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``),
+            ``eq_dat_file`` (default ``self.eq_dat_file``), ``dat_file``
+            (default ``self.dat_file``). Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        For each temperature from ``np.arange(max_temp, min_temp, -interval_temp)``,
+        hold at that temperature, change the target by ``-interval_temp``, and
+        hold at the new temperature. Each stage has a fixed temperature target.
+        Append a final hold at ``min_temp``. Integer truncation can reduce the
+        step count per interval below ``cooling_rate``.
+        """
         step = int(cooling_rate/2)
         
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
@@ -206,6 +366,41 @@ class EQMD(preset.Preset):
     
     def continuous(self, max_temp, min_temp, press=1.0, time_step=1.0, p_dump=1000, cooling_rate=1e3, interval_temp=10, **kwargs):
         
+        """Configure one continuous temperature ramp.
+
+        Parameters
+        ----------
+        max_temp : float
+            Upper cooling temperature in kelvin.
+        min_temp : float
+            Lower cooling temperature in kelvin.
+        press : float
+            Pressure in atmospheres. Default is ``1.0``.
+        time_step : float
+            Integration time step in femtoseconds. Default is ``1.0``.
+        p_dump : float
+            Pressure damping time in femtoseconds for real units. Default is
+            ``1000``.
+        cooling_rate : float
+            Nominal number of MD steps per temperature interval. Default is
+            ``1000.0``.
+        interval_temp : float
+            Temperature interval in kelvin. Default is ``10``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``),
+            ``eq_dat_file`` (default ``self.eq_dat_file``), ``dat_file``
+            (default ``self.dat_file``). Forwarded to ``md.add_md``.
+
+        Returns
+        -------
+        MD
+            Configured workflow for the documented stage.
+
+        Notes
+        -----
+        The single ramp uses ``int(cooling_rate * (max_temp - min_temp) /
+        interval_temp)`` integration steps, with no terminal hold.
+        """
         step = int( cooling_rate*(max_temp - min_temp)/interval_temp )
         md = MD(mol=self.mol, interaction_profile=self.interaction_profile)
         md.pair_style = self.pair_style
@@ -230,15 +425,46 @@ class EQMD(preset.Preset):
 
 
     def get_solver(self):
+        """Return the configured glass-transition backend.
+
+        Returns
+        -------
+        lammps.LAMMPS or gromacs.Gromacs
+            Runner using the Tg working directory.
+        """
         return MD_solver(md_solver=self.solver, work_dir=self.work_dir_tg, solver_path=self.solver_path)
 
 
     def analyzer(self):
+        """Select the analyzer class for the configured solver.
+
+        Returns
+        -------
+        type
+            TGMD_analyze for LAMMPS or TGMD_analyze_gromacs for the GROMACS
+            path.
+        """
         return TGMD_analyze if self.solver == 'lammps' else TGMD_analyze_gromacs
 
 
     def analyze(self, ignore_log=[], **kwargs):
 
+        """Construct an analyzer for the selected Tg backend.
+
+        Parameters
+        ----------
+        ignore_log : sequence of str
+            Log message prefixes or entries to exclude while reading output.
+            Default is ``[]``.
+        **kwargs : dict
+            Read here: ``log_file`` (default ``self.log_file``). Forwarded to
+            ``self.analyzer()``.
+
+        Returns
+        -------
+        TGMD_analyze or TGMD_analyze_gromacs
+            Analyzer initialized from the preset log.
+        """
         analy = self.analyzer()(
             log_file  = os.path.join(self.work_dir_tg, kwargs.get('log_file', self.log_file)),
             ignore_log = ignore_log,
@@ -249,14 +475,39 @@ class EQMD(preset.Preset):
 
 
 class TGMD_analysis:
-    '''
-    Tg algorithms on the thermo data of either engine (see TGMD_analyze and TGMD_analyze_gromacs).
-    '''
+    """Analyze density tests and stepwise cooling logs.
+
+    Parameters
+    ----------
+    log_file : str or path-like or None
+        Path to the thermodynamic log. Default is ``None``.
+    save_dir : str or None
+        Directory for saved results. Default is ``None``.
+    ignore_log : sequence of str
+        Log message prefixes or entries to exclude while reading output.
+        Default is ``[]``.
+    **kwargs : dict
+        Forwarded to ``super().__init__``.
+    """
     def __init__(self, log_file=None, save_dir=None, ignore_log=[], **kwargs):
+        """Initialize TGMD_analysis. See the class docstring for parameters."""
         super().__init__(log_file=log_file, ignore_log=ignore_log, **kwargs)
         self.save_dir = save_dir
     
     def density_checker(self, index):
+        """Fit density as a function of temperature and suggest the next range.
+
+        Parameters
+        ----------
+        index : int
+            Index of the preliminary density-search pass.
+
+        Returns
+        -------
+        dict
+            Contains tg_next_temp, tg_init_density, and tg_init_density_check
+            for the preliminary density search.
+        """
         def function_fit(x, a, b):
             if index == 0:
                 return -np.abs(a)*np.power(np.abs(x), 3) + b
@@ -288,6 +539,19 @@ class TGMD_analysis:
     
     def step_wise(self, ):
         #prop_list = ['Temp', 'E_vdwl', 'Volume', 'Density']
+        """Fit two density regimes and estimate their intersection.
+
+        Returns
+        -------
+        dict or None
+            Tg in K, fit root-mean-square error, and slopes and intercepts for
+            the two temperature regimes, or None if the implemented fit
+            criteria reject the data.
+
+        Notes
+        -----
+        Uses the cooling window identified from the staged thermo log.
+        """
         prop_list = ['Temp', 'Density']
         def arg_get(index):
             return [True if p == index else False for p in prop_list]
@@ -372,29 +636,103 @@ class TGMD_analysis:
             return None
         
     def quench():
+        """Reserve analysis for the quench cooling mode."""
         print('hello')
     def continuous():
+        """Reserve analysis for the continuous cooling mode."""
         print('hello')
 
 
 class TGMD_analyze(TGMD_analysis, lammps.Analyze):
-    '''
-    TGMD_analyze class reads and analyzes dump/log files. 
-    '''
+    """Run glass-transition analysis on LAMMPS thermo logs.
+
+    See ``TGMD_analysis``, ``lammps.Analyze`` for inherited methods and
+    constructor parameters.
+    """
 
 
 class TGMD_analyze_gromacs(TGMD_analysis, gromacs.Analyze):
-    '''
-    TGMD analysis of GROMACS results; same algorithms as TGMD_analyze.
-    '''
+    """Run glass-transition analysis on GROMACS thermo logs.
+
+    See ``TGMD_analysis``, ``gromacs.Analyze`` for inherited methods and
+    constructor parameters.
+    """
 
         
 class TGMD(EQMD):
-    '''
-    TGMD class 
-    '''
+    """Estimate glass transition from the temperature dependence of density during
+    cooling.
+
+    See ``EQMD`` for inherited methods and constructor parameters.
+    """
     def exec(self, temp, confId=0, min_temp=50.0, time_step=1.0, interval_temp=10,
              cooling_rate=1e3, eq_step=0.5, omp=1, mpi=1, gpu=0, intel='auto', opt='auto', **kwargs):
+        """Run density tests, equilibration, and stepwise cooling to estimate Tg.
+
+        Parameters
+        ----------
+        temp : float
+            Starting temperature for the preliminary density search, in kelvin.
+        confId : int
+            RDKit conformer ID. Default is ``0``.
+        min_temp : float
+            Minimum cooling temperature in kelvin. Default is ``50.0``.
+        time_step : float
+            Reserved for compatibility. The density search, equilibration, and
+            cooling builders use their own time step of 1 fs. Default is ``1.0``.
+        interval_temp : float
+            Temperature interval in kelvin. Default is ``10``.
+        cooling_rate : float
+            Nominal number of MD steps per cooling interval. Stored as
+            ``data['tg_cooling_rate']`` and passed to ``step_wise``. Default is
+            ``1000.0``.
+        eq_step : float
+            Reserved for compatibility. The equilibration stage uses 500,000
+            integration steps. Default is ``0.5``.
+        omp : int
+            Number of OpenMP threads requested. Default is ``1``.
+        mpi : int
+            Number of MPI processes requested. Default is ``1``.
+        gpu : int
+            GPU count requested from the backend. Default is ``0``.
+        intel : str or None
+            LAMMPS Intel accelerator selection. Default is ``'auto'``.
+        opt : str
+            LAMMPS OPT accelerator selection, when used as an accelerator
+            argument. Default is ``'auto'``.
+        **kwargs : dict
+            Options shared by ``density_checker``, ``equilibration``, and
+            ``step_wise``. These include ``press`` (atm), ``p_dump`` (fs),
+            and backend-supported ``thermostat`` and ``barostat`` settings.
+            GROMACS NPT requires an explicit supported ``barostat``. File paths
+            used later by the runner and analyzers are configured on the preset.
+
+        Returns
+        -------
+        mol : rdkit.Chem.Mol
+            Final cooled molecule, also stored as ``self.mol``.
+        data : dict
+            Cooling settings and Tg analysis results.
+
+        Notes
+        -----
+        The run requires an MD-ready molecule with the selected conformer ID,
+        cell, and backend-compatible force-field parameters. It writes stage
+        inputs and outputs and saves density-search and equilibrated molecular
+        states. LAMMPS writes density-search data to a ``.next`` file and replaces
+        the prior data file after a successful run. A failed stepwise fit raises
+        a RadonPy error.
+
+        The reported duration uses the temperature span divided by
+        ``interval_temp``, multiplied by ``cooling_rate``, with 1 fs per step.
+        The actual schedule uses two stages of ``int(cooling_rate / 2)`` steps
+        for each temperature in ``np.arange(max_temp, min_temp, -interval_temp)``,
+        plus a final hold of the same length. An uneven temperature grid,
+        integer truncation, or the final hold can make the two counts differ.
+        ``cooling_rate`` specifies a nominal step count per interval. Calculating
+        a physical cooling rate also requires the time step and a convention for
+        including the holds.
+        """
         lmp = self.get_solver()
     
         #
@@ -514,15 +852,37 @@ class TGMD(EQMD):
 
         
 class TGMD_Additional():
-    '''
-    TGMD_analyze class reads and analyzes dump/log files. 
-    '''
+    """Reserve a future interface for additional glass-transition workflows."""
     def equilibration():
+        """Reserve an additional Tg workflow entry point.
+
+        Notes
+        -----
+        This development placeholder only prints a diagnostic message.
+        """
         print('hello')
     def step_wise():
+        """Reserve an additional Tg workflow entry point.
+
+        Notes
+        -----
+        This development placeholder only prints a diagnostic message.
+        """
         print('hello')
     def quench():
+        """Reserve an additional Tg workflow entry point.
+
+        Notes
+        -----
+        This development placeholder only prints a diagnostic message.
+        """
         print('hello')
     def continuous():
+        """Reserve an additional Tg workflow entry point.
+
+        Notes
+        -----
+        This development placeholder only prints a diagnostic message.
+        """
         print('hello')
 

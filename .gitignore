@@ -1,7 +1,42 @@
 # Operating system
 .DS_Store
+Thumbs.db
 
-#python installation files
-build
-*__pycache__
-*.egg-info
+# Python build and cache files
+build/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+.venv-docs/
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Generated Sphinx documentation
+/docs/source/autoapi/
+/docs/_build/
+
+# Example simulation outputs
+/docs/examples/getting_started/runs/
+/docs/examples/tutorials/runs/
+
+# Local test results
+/test-results/
+TEST_REPORT.md
+/docs/docstrings/
+/docs/phase*/
+
+# RadonPy runtime files
+/timer.dat
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
