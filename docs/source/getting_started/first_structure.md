@@ -1,6 +1,6 @@
 # First polymer structure
 
-Build a polyethylene cell without an external engine. The example takes `*CC*`, caps both ends with `*C`, builds a chain with DP 6 and assigns GAFF2 parameters and Gasteiger charges. It packs four copies at an initial density of 0.035 g/cm³. The low packing density leaves room for molecular placement and reserves box length for the short MD example. Seed 2026 controls the Python and NumPy random streams used by the script. The chosen chain has no stereocenter. The example explicitly loads RDKit's stereochemistry submodule for RadonPy's internal linker checks.
+Build a polyethylene cell without an external engine. The example takes `*CC*`, caps both ends with `*C`, builds a chain with DP 6 and assigns GAFF2 parameters and Gasteiger charges. It packs four copies at an initial density of 0.035 g/cm³. The low packing density leaves room for molecular placement and reserves box length for the short MD example. Seed 2026 controls the Python and NumPy random streams used by the script. The chosen chain has no stereocenter. The example explicitly loads RDKit's stereochemistry submodule for earlier RadonPy's internal linker checks. The current development version (after 1.0b2.post1) explicitly imports the required submodule.
 
 - {download}`Python script <../../examples/getting_started/first_structure.py>`
 - {download}`Jupyter Notebook <../../examples/getting_started/first_structure.ipynb>`
