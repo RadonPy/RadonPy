@@ -15,9 +15,9 @@ SPEC = specification("S06", __doc__, "PMMA", {
                "scientific": {"method": "wb97m-d3bj", "basis": "6-311+G(2d,p)"}},
     "single-point": {"smoke": {"method": "HF", "basis": "STO-3G"},
                      "scientific": {"method": "wb97m-d3bj", "basis": "6-311G(d,p)"}},
-    "sos": {"smoke": {"wavelengths_nm": WAVELENGTHS, "states": 5},
+    "sos": {"smoke": {"wavelengths_nm": WAVELENGTHS, "states": 5, "p_state": None},
             "scientific": {"wavelengths_nm": WAVELENGTHS, "p_state": 0.003, "method": "cam-b3lyp-d3bj"}},
-    "abbe": {"smoke": {"wavelengths_nm": WAVELENGTHS, "states": 5},
+    "abbe": {"smoke": {"wavelengths_nm": WAVELENGTHS, "states": 5, "p_state": None},
              "scientific": {"wavelengths_nm": WAVELENGTHS, "p_state": 0.003, "method": "cam-b3lyp-d3bj"}},
 }, backend="psi4", inputs={
     "index": {"scientific": "S06"},
@@ -62,6 +62,7 @@ def execute(options, run, parent):
     stage = options["stage"]
     smoke = options["mode"] == "smoke"
     data = {}
+    diagnostics = {}
     if stage == "index":
         if (smoke and options["density_run"]) or (not smoke and any(
                 options[key] is not None for key in ("density", "polarizability", "molar_mass"))):
@@ -103,18 +104,30 @@ def execute(options, run, parent):
             raw = qm.sp_prop(mol, sp_method="HF" if smoke else "wb97m-d3bj",
                              sp_basis="STO-3G" if smoke else "6-311G(d,p)", **args)
             data = finite_summary(raw)
-        elif stage == "sos":
-            raw = qm.refractive_index_sos(mol, rho, wavelength=WAVELENGTHS,
-                                          td_method="cam-b3lyp-d3bj", p_state=0.003,
-                                          **({"n_state": 5} if smoke else {}), **args)
-            data = finite_summary(raw, required=tuple(f"refractive_index_sos_{nm}" for nm in WAVELENGTHS))
         else:
-            raw = qm.abbe_number_sos(mol, rho, td_method="cam-b3lyp-d3bj", p_state=0.003,
-                                      **({"n_state": 5} if smoke else {}), **args)
-            data = finite_summary(raw, required=("abbe_number_sos",))
+            settings = SPEC["stages"][stage][options["mode"]]
+            state_options = {"p_state": settings["p_state"]}
+            if smoke:
+                state_options["n_state"] = settings["states"]
+            required = tuple(f"refractive_index_sos_{nm}" for nm in WAVELENGTHS)
+            if stage == "sos":
+                raw = qm.refractive_index_sos(mol, rho, wavelength=WAVELENGTHS,
+                                              td_method="cam-b3lyp-d3bj", **state_options, **args)
+            else:
+                raw = qm.abbe_number_sos(mol, rho, td_method="cam-b3lyp-d3bj", **state_options, **args)
+                required += ("abbe_number_sos",)
+            data = finite_summary(raw, required=required)
+            if smoke:
+                name = "refractive_index_sos" if stage == "sos" else "abbe_number_sos"
+                excitations = run/"work"/f"{name}_tddft.json"
+                returned = json.loads(excitations.read_text(encoding="utf-8"))
+                diagnostics.update(requested_tddft_states=state_options["n_state"],
+                                   returned_tddft_states=len(returned))
     path = run / "analyze" / "optical.json"
     record_json(path, data)
     roles = {"optical": path}
+    if diagnostics:
+        roles["excitations"] = excitations
     if stage in ("sos", "abbe"):
         import pandas as pd
         from tutorial_common import write_plot
@@ -123,8 +136,10 @@ def execute(options, run, parent):
         roles["plot"] = write_plot(frame, "wavelength_nm", ["index"], run/"analyze"/"dispersion.png",
                                    "Refractive index", f"{options['material']} {options['mode']} dispersion",
                                    "Vacuum wavelength (nm)")
-    return {"model": {"charge_method": "RESP" if parent else "diagnostic input"},
-            "scope": "explicit diagnostic inputs" if stage == "index" and smoke else stage}, roles
+    details = {"model": {"charge_method": "RESP" if parent else "diagnostic input"},
+               "scope": "explicit diagnostic inputs" if stage == "index" and smoke else stage,
+               **diagnostics}
+    return details, roles
 
 
 if __name__ == "__main__":

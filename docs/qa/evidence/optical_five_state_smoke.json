@@ -1,0 +1,185 @@
+{
+  "s06-sos": {
+    "tutorial_id": "S06",
+    "substage": "sos",
+    "material": "PE",
+    "backend": "psi4",
+    "mode": "smoke",
+    "command": "python -m pytest -c tests/pytest.ini tests/test_tutorial_workflows.py::test_optical_tutorial_chain[sos] --require-qm",
+    "elapsed_seconds": 47.141,
+    "exit_code": 0,
+    "run_id": "S06-sos-7vxce_7e",
+    "solver": "Psi4 1.11",
+    "radonpy": {
+      "version": "1.0b2.post1",
+      "python_source_sha256": "d23a56de77aca62ee94eca5b1528b54da631158e39ec3e7132bc817a40d22821",
+      "source_sha256": "448ea413ee12594f487516c0f21432209d8b0f34349cbd4a47f21edb75311b38"
+    },
+    "tutorial_sha256": "10da7399a144cd59fa6883d4a5caf38a47c35e40268aeb6e4764d79cff3b8e05",
+    "density_g_cm3": 0.8,
+    "scope": "Five explicit TD-DFT states on S01 RESP PE, three finite indices and independent Abbe validation.",
+    "limitation": "Short PE calculation with diagnostic density; no production density, convergence, or reference validation.",
+    "requested_states": 5,
+    "returned_states": 5,
+    "lineage": [
+      {
+        "tutorial_id": "S01",
+        "run_id": "S01-resp-gvbyhsa2",
+        "stage": "resp",
+        "manifest_sha256": "f9f5e719067e7bfe6755b35fc1c18439d7119779dc889598dd26bc8f9b6ed49a",
+        "artifact_role": "repeat",
+        "artifact_sha256": "de9dc0e1d479c86c9587bc1f7baac872091a316c35f4c48690effd7722813417",
+        "radonpy": {
+          "version": "1.0b2.post1",
+          "source_sha256": "448ea413ee12594f487516c0f21432209d8b0f34349cbd4a47f21edb75311b38"
+        }
+      }
+    ],
+    "sha256": {
+      "manifest": "41d478bed5c2017f1e33cf7bfb7dc15c05ea6549584d89d92091cbeb30ce3624",
+      "excitations": "ccfbfcf656790c86f4774d48aebcbfbfa56789143d97b6bec5ec87b3821e18ea",
+      "optical": "d1eac83019eacba6996c52eaa57f97d34763a1f1c980e9f64353fffdb3010621"
+    },
+    "states": [
+      {
+        "energy_hartree": 0.3311399687588194,
+        "transition_dipole_length_au": [
+          6.862270669414679e-09,
+          2.2556674360872203e-08,
+          -2.282539950207788e-08
+        ]
+      },
+      {
+        "energy_hartree": 0.33113997066083756,
+        "transition_dipole_length_au": [
+          -6.953322237987231e-09,
+          1.1709571534486702e-09,
+          1.8504468603226645e-08
+        ]
+      },
+      {
+        "energy_hartree": 0.35307822845550063,
+        "transition_dipole_length_au": [
+          -2.5958231164871026e-09,
+          4.1109271113436014e-08,
+          -1.063594935347336e-09
+        ]
+      },
+      {
+        "energy_hartree": 0.35810022894923194,
+        "transition_dipole_length_au": [
+          -0.001367899636785072,
+          0.48547471145328996,
+          -0.36077176641147185
+        ]
+      },
+      {
+        "energy_hartree": 0.3581002330211695,
+        "transition_dipole_length_au": [
+          0.0962843632972464,
+          -0.3559974180704911,
+          -0.47941512576441486
+        ]
+      }
+    ],
+    "index_by_wavelength_nm": {
+      "486": 1.0234774127915636,
+      "589": 1.0229364843269544,
+      "656": 1.0227200330953075
+    },
+    "dispersion_denominator": 0.0007573796962561108,
+    "abbe_independent": 30.28399683848711
+  },
+  "s06-abbe": {
+    "tutorial_id": "S06",
+    "substage": "abbe",
+    "material": "PE",
+    "backend": "psi4",
+    "mode": "smoke",
+    "command": "python -m pytest -c tests/pytest.ini tests/test_tutorial_workflows.py::test_optical_tutorial_chain[abbe] --require-qm",
+    "elapsed_seconds": 44.125,
+    "exit_code": 0,
+    "run_id": "S06-abbe-w8vqbrcf",
+    "solver": "Psi4 1.11",
+    "radonpy": {
+      "version": "1.0b2.post1",
+      "python_source_sha256": "d23a56de77aca62ee94eca5b1528b54da631158e39ec3e7132bc817a40d22821",
+      "source_sha256": "448ea413ee12594f487516c0f21432209d8b0f34349cbd4a47f21edb75311b38"
+    },
+    "tutorial_sha256": "10da7399a144cd59fa6883d4a5caf38a47c35e40268aeb6e4764d79cff3b8e05",
+    "density_g_cm3": 0.8,
+    "scope": "Five explicit TD-DFT states on S01 RESP PE, three finite indices and independent Abbe validation.",
+    "limitation": "Short PE calculation with diagnostic density; no production density, convergence, or reference validation.",
+    "requested_states": 5,
+    "returned_states": 5,
+    "lineage": [
+      {
+        "tutorial_id": "S01",
+        "run_id": "S01-resp-gvbyhsa2",
+        "stage": "resp",
+        "manifest_sha256": "f9f5e719067e7bfe6755b35fc1c18439d7119779dc889598dd26bc8f9b6ed49a",
+        "artifact_role": "repeat",
+        "artifact_sha256": "de9dc0e1d479c86c9587bc1f7baac872091a316c35f4c48690effd7722813417",
+        "radonpy": {
+          "version": "1.0b2.post1",
+          "source_sha256": "448ea413ee12594f487516c0f21432209d8b0f34349cbd4a47f21edb75311b38"
+        }
+      }
+    ],
+    "sha256": {
+      "manifest": "1fc129fece04f3385b2261993620ab72c5dd36f6abdb13e40c3331485c52ba44",
+      "excitations": "ccfbfcf656790c86f4774d48aebcbfbfa56789143d97b6bec5ec87b3821e18ea",
+      "optical": "eea37af4aa4616b2cc487034d530b36c87419eb7a215900d7a4ecdba2da77340"
+    },
+    "states": [
+      {
+        "energy_hartree": 0.3311399687588194,
+        "transition_dipole_length_au": [
+          6.862270669414679e-09,
+          2.2556674360872203e-08,
+          -2.282539950207788e-08
+        ]
+      },
+      {
+        "energy_hartree": 0.33113997066083756,
+        "transition_dipole_length_au": [
+          -6.953322237987231e-09,
+          1.1709571534486702e-09,
+          1.8504468603226645e-08
+        ]
+      },
+      {
+        "energy_hartree": 0.35307822845550063,
+        "transition_dipole_length_au": [
+          -2.5958231164871026e-09,
+          4.1109271113436014e-08,
+          -1.063594935347336e-09
+        ]
+      },
+      {
+        "energy_hartree": 0.35810022894923194,
+        "transition_dipole_length_au": [
+          -0.001367899636785072,
+          0.48547471145328996,
+          -0.36077176641147185
+        ]
+      },
+      {
+        "energy_hartree": 0.3581002330211695,
+        "transition_dipole_length_au": [
+          0.0962843632972464,
+          -0.3559974180704911,
+          -0.47941512576441486
+        ]
+      }
+    ],
+    "index_by_wavelength_nm": {
+      "486": 1.0234774127915636,
+      "589": 1.0229364843269544,
+      "656": 1.0227200330953075
+    },
+    "dispersion_denominator": 0.0007573796962561108,
+    "abbe_independent": 30.28399683848711,
+    "abbe": 30.28399683848711
+  }
+}

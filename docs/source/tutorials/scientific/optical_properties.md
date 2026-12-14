@@ -7,9 +7,9 @@ Scientific mode implements the documented research path. Full-length production 
 <!-- status-start -->
 | Smoke status | Tested environment | Tested scope |
 | --- | --- | --- |
-| index (PMMA): PARTIAL; static (PE): PASS; single-point (PE): PASS; sos (PE): PARTIAL; abbe (PE): PARTIAL | WSL2 Ubuntu 26.04.1, Python 3.14.7, RadonPy 1.0b2 | index: Independent process with Psi4 unavailable and RadonPy QM imports blocked; equality with calc.refractive_index; static: Psi4 HF/STO-3G static PE calculation, repeat-unit mass and Lorentz–Lorenz with illustrative density; single-point: Actual HF/STO-3G electronic-propagation smoke on the PE geometry; sos: Actual TD-DFT/SOS and finite three-wavelength output using diagnostic density; abbe: Actual TD-DFT and Abbe path with finite keys using diagnostic density |
+| index (PMMA): PARTIAL; static (PE): PASS; single-point (PE): PASS; sos (PE): PASS; abbe (PE): PASS | WSL2 Ubuntu 26.04.1, Python 3.14.7, RadonPy 1.0b2 | index: Independent process with Psi4 unavailable and RadonPy QM imports blocked; equality with calc.refractive_index; static: Psi4 HF/STO-3G static PE calculation, repeat-unit mass and Lorentz–Lorenz with illustrative density; single-point: Actual HF/STO-3G electronic-propagation smoke on the PE geometry; sos: Psi4 returned all five requested TD-DFT states and finite PE indices at 486/589/656 nm; abbe: Psi4 returned five states. Three finite indices and independent Abbe arithmetic agree |
 
-Smoke validation: index (PMMA): execution=PARTIAL, science=NOT_RUN, reference=NOT_AVAILABLE; static (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE; single-point (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE; sos (PE): execution=PARTIAL, science=NOT_RUN, reference=NOT_AVAILABLE; abbe (PE): execution=PARTIAL, science=NOT_RUN, reference=NOT_AVAILABLE.
+Smoke validation: index (PMMA): execution=PARTIAL, science=NOT_RUN, reference=NOT_AVAILABLE; static (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE; single-point (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE; sos (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE; abbe (PE): execution=PASS, science=NOT_RUN, reference=NOT_AVAILABLE.
 
 Scientific validation: index (PMMA): execution=NOT_RUN, science=NOT_RUN, reference=NOT_AVAILABLE; static (PMMA): execution=NOT_RUN, science=NOT_RUN, reference=NOT_AVAILABLE; single-point (PMMA): execution=NOT_RUN, science=NOT_RUN, reference=NOT_AVAILABLE; sos (PMMA): execution=NOT_RUN, science=NOT_RUN, reference=NOT_AVAILABLE; abbe (PMMA): execution=NOT_RUN, science=NOT_RUN, reference=NOT_AVAILABLE.
 <!-- status-end -->
@@ -39,7 +39,7 @@ python optical_properties.py --material PMMA --mode scientific --dry-run --stage
 
 | Mode | Settings and intended result |
 | --- | --- |
-| Smoke | `index` requires explicit diagnostic `--density`, `--polarizability` and `--molar-mass`. For example, `--density 1 --polarizability 10 --molar-mass 100` exercises the equation only. Any computed diagnostic is not a reference or a PMMA prediction. |
+| Smoke | `index` requires explicit diagnostic `--density`, `--polarizability` and `--molar-mass`. For example, `--density 1 --polarizability 10 --molar-mass 100` exercises the equation only. For PE SOS and Abbe smoke, S01 supplies the RESP geometry. Use diagnostic density 0.8 g/cm³ to reproduce the recorded test. The plan requests five states explicitly, and the manifest reports how many Psi4 returned. These diagnostics are separate from the production PMMA calculation. |
 | Scientific | Use optimized geometry with `opt=False`, wb97m-d3bj/6-311G(d,p) for single point and 6-311+G(2d,p) for static polarization. Optional SOS/Abbe uses cam-b3lyp-d3bj, 486/589/656 nm and `p_state=0.003`. AutoMD TD-DFT is off by default. SOS static `None` and integer wavelength keys differ; CC2 requires an implementation beyond the assumed Psi4 setup. |
 
 Set `--mode scientific` explicitly to run the research workflow after reviewing the plan, selecting the stage and supplying any required upstream run. Refer to the [run and artifact workflow](../workflow.md) for hashes, output roles and safe restart.

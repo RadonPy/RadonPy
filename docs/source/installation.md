@@ -34,7 +34,7 @@ PyPI installation of RadonPy does not install Psi4. The older environment files 
 
 ### Install RadonPy
 
-Choose one source for RadonPy. From the root of this 1.0b2.post1 source checkout, run `python -m pip install .`. With the matching local wheel, run `python -m pip install ./dist/radonpy_pypi-1.0b2.post1-py3-none-any.whl`. To install whichever release PyPI currently serves, run `python -m pip install radonpy-pypi` and compare the installed version with this guide. The distribution name is `radonpy-pypi` and the import name is `radonpy`. Run the following from outside the checkout to check the installed package, since a same-named source directory can take priority.
+Choose one source for RadonPy. From the root of this 1.0b2.post1 source checkout, run `python -m pip install .`. With the matching local wheel, run `python -m pip install ./dist/radonpy_pypi-1.0b2.post1-py3-none-any.whl`. To install whichever release PyPI currently serves, run `python -m pip install radonpy-pypi==1.0b2.post1` and compare the installed version with this guide. The distribution name is `radonpy-pypi` and the import name is `radonpy`. Run the following from outside the checkout to check the installed package, since a same-named source directory can take priority.
 
 ```bash
 python -m pip check

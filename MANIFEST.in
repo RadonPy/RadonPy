@@ -12,3 +12,7 @@ recursive-exclude tests *.pyc *.pyo
 prune tests/.pytest_cache
 global-exclude __pycache__
 global-exclude test-results
+# Exclude private development records
+exclude tests/coverage_matrix.md
+prune tests/internal
+prune tests/release_profiles/local

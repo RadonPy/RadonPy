@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 
 from radonpy.ff.gaff2 import GAFF2
-from radonpy.ff.descriptor import FF_descriptor
+from radonpy.core import utils
+from radonpy.ff.descriptor import FF_descriptor, get_param_mp_wrapper
 
 
 @pytest.mark.parametrize("polar", [True, False])
@@ -100,3 +101,36 @@ def test_step_kernel_mean(weights, expected):
     observed = desc.kernel_mean(observations, desc.Step, centers, weights=weights, sigma=0.5)
 
     np.testing.assert_allclose(observed, expected)
+
+def test_worker_padding_order_and_serial_parallel_equivalence():
+    desc = FF_descriptor(GAFF2(), polar=False)
+    molecules = ["CC", "bad(", "CCCC", "bad(", "CCC"]
+    serial, failures = desc.get_param_mp(molecules, mp=1, ignoreH=True)
+    parallel, parallel_failures = desc.get_param_mp(molecules, mp=2, ignoreH=True)
+    np.testing.assert_allclose(serial, parallel, equal_nan=True)
+    assert failures.tolist() == parallel_failures.tolist() == ["bad(", "bad("]
+    assert np.isfinite(parallel[:, 0, :]).sum(axis=1).tolist() == [2, 4, 3]
+    assert np.isnan(parallel[0, 0, 2:]).all()
+    for i, smiles in enumerate(("CC", "CCCC", "CCC")):
+        single, errors = desc.get_param_mp([smiles], mp=1, ignoreH=True)
+        assert not errors.size
+        np.testing.assert_allclose(parallel[i, :, :single.shape[-1]], single[0], equal_nan=True)
+
+
+@pytest.mark.parametrize("fault", ["assignment", "extraction", "scaling"])
+def test_worker_distinguishes_internal_failure_stages(monkeypatch, fault):
+    desc = FF_descriptor(GAFF2(), polar=False)
+    args = ("CCCC", 0, True, desc, utils.picklable_const())
+
+    def broken(*args, **kwargs):
+        raise RuntimeError(fault)
+
+    if fault == "assignment":
+        monkeypatch.setattr(desc.ff, "ff_assign", broken)
+        result = np.asarray(get_param_mp_wrapper(args))
+        assert result.shape == (9, 1) and np.isnan(result).all()
+    else:
+        target, method = (desc, "get_param_list") if fault == "extraction" else (desc.mass_scale, "scale")
+        monkeypatch.setattr(target, method, broken)
+        with pytest.raises(RuntimeError, match=fault):
+            get_param_mp_wrapper(args)

@@ -20,7 +20,7 @@ jobs:
       - name: Run tests without MD engines
         env:
           MPLBACKEND: Agg
-        run: python -m pytest -c tests/pytest.ini tests -q -m 'not engines'
+        run: python -m pytest -c tests/pytest.ini tests -q --strict-markers -m 'not engines and not qm and not gpu and not workflow'
 
   engines:
     runs-on: ubuntu-latest

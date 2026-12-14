@@ -48,6 +48,10 @@ Set `--mode scientific` explicitly to run the research workflow after reviewing 
 
 **Green–Kubo electrostatics.** The centroid stress compute requires finite-range electrostatics. The tested CPU path uses `lj/charmm/coul/charmm`, with 8 Å and 12 Å switching cutoffs for LJ and Coulomb interactions and no KSpace solver. The preset disables INTEL acceleration and uses the CPU fallback when KOKKOS would be selected. An earlier short PE run produced finite conductivity and autocorrelation profiles. Cutoff sensitivity and correlation convergence still require quantitative validation.
 
+**Reverse NEMD gradient acceptance.** `Tgrad_check` evaluates the linearity of the time-averaged temperature profile. `Tgrad_rate` describes the fraction of individual temperature profile blocks satisfying the linearity criterion and is provided for diagnostic purposes only. A low `Tgrad_rate` does not necessarily indicate an invalid conductivity estimate, particularly for highly conductive materials with small temperature gradients.
+
+Inspect the convergence of the averaged gradient and heat flux before interpreting the calculated conductivity.
+
 For fit diagnostics, non-decomposed MP and Langevin use the final thermo block. Decomposition selects the final production and decomposition blocks in order, including their shared boundary record. The full trace shows both blocks. The Scientific fit selects the positional `--analysis-init` (default 4000) and optional exclusive `--analysis-last` on both thermo and temperature profiles. Component decomposition reads its two full native flux profiles separately.
 
 NEMD retains long-range PPPM. Decomposition may require CPU fallback and compatible centroid stress computes. `--intermolecular` is an explicit CPU TALLY-dependent variant. Review the post-fix NEMD validation scope and scientific status before interpreting results.

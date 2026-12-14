@@ -1,0 +1,81 @@
+{
+    "required_profile_ids":  [
+                                 "pe_lammps"
+                             ],
+    "profiles":  [
+                     {
+                         "profile_id":  "pe_lammps",
+                         "approved":  false,
+                         "backend":  "lammps",
+                         "environment":  {
+                                             "RadonPy_SMILES":  "*CC*",
+                                             "RadonPy_Monomer_ID":  "PE",
+                                             "RadonPy_TER_ID":  "CH3",
+                                             "RadonPy_SMILES_TER":  "C*",
+                                             "RadonPy_Do_Ter":  "True",
+                                             "RadonPy_Do_TDDFT":  "False",
+                                             "RadonPy_EFDP_Freq":  "5e10",
+                                             "RadonPy_EFDP_EField_Axis":  "z"
+                                         },
+                         "resources":  {
+                                           "RadonPy_OMP":  2,
+                                           "RadonPy_MPI":  64,
+                                           "RadonPy_GPU":  0,
+                                           "RadonPy_OMP_Psi4":  8,
+                                           "RadonPy_MEM_Psi4":  20000,
+                                           "RadonPy_Conf_MM_OMP":  1,
+                                           "RadonPy_Conf_MM_MPI":  1,
+                                           "RadonPy_Conf_MM_GPU":  0,
+                                           "RadonPy_Conf_MM_MP":  0,
+                                           "RadonPy_Conf_Psi4_OMP":  4,
+                                           "RadonPy_Conf_Psi4_MP":  0
+                                       },
+                         "sp_mpi_ranks":  16,
+                         "timeout_seconds":  {
+                                                 "0_qm":  86400,
+                                                 "1_eq":  86400,
+                                                 "2_rst_eq":  86400,
+                                                 "3_tc":  86400,
+                                                 "4_tg":  86400,
+                                                 "5_sp":  86400,
+                                                 "6_ef_dp":  86400
+                                             },
+                         "quantities":  {
+                                            "1_eq":  [
+                                                         "density"
+                                                     ],
+                                            "2_rst_eq":  [
+                                                             "density"
+                                                         ],
+                                            "3_tc":  [
+                                                         "thermal_conductivity",
+                                                         "TC_ke",
+                                                         "TC_pe"
+                                                     ],
+                                            "4_tg":  [
+                                                         "tg"
+                                                     ],
+                                            "5_sp":  [
+                                                         "sp_ced",
+                                                         "sp_total",
+                                                         "sp_vdw",
+                                                         "sp_ele",
+                                                         "sp_ele_short",
+                                                         "sp_ele_long"
+                                                     ],
+                                            "6_ef_dp":  [
+                                                            "ef_dp_dynamic_dielectric_constant_50GHz_z",
+                                                            "ef_dp_dielectric_loss_50GHz_z",
+                                                            "ef_dp_loss_tangent_50GHz_z",
+                                                            "ef_dp_efield_50GHz_z"
+                                                        ],
+                                            "0_qm":  [
+                                                         "qm_total_energy",
+                                                         "qm_polarizability",
+                                                         "mol_weight",
+                                                         "vdw_volume"
+                                                     ]
+                                        }
+                     }
+                 ]
+}

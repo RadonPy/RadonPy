@@ -211,7 +211,7 @@
   },
   "S06/sos/smoke": {
     "material": "PE",
-    "execution": "PARTIAL",
+    "execution": "PASS",
     "science": "NOT_RUN",
     "reference": "NOT_AVAILABLE",
     "datasets": []
@@ -225,7 +225,7 @@
   },
   "S06/abbe/smoke": {
     "material": "PE",
-    "execution": "PARTIAL",
+    "execution": "PASS",
     "science": "NOT_RUN",
     "reference": "NOT_AVAILABLE",
     "datasets": []

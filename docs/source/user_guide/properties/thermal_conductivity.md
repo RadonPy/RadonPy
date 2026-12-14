@@ -8,6 +8,10 @@ Use an equilibrated periodic model large enough to support a thermal gradient. {
 
 AutoMD `3_tc.py` runs `exec(decomp=True, ...)` followed by {py:meth}`radonpy.sim.preset.tc.NEMD_MP_Analyze.calc_tc` with `decomp=True, save=True`. Library defaults used there are 5,000,000 integration steps at 0.2 fs, plus 500,000 decomposition steps. The analysis defaults to `init=4000` records and the end of the data unless `last` is supplied. Check `Tgrad_check` and the fitted intervals in the analysis. AutoMD records the gradient check as `check_tc`.
 
+For reverse NEMD, `Tgrad_check` is determined by the linearity of the time-averaged temperature profile in both directions. `Tgrad_rate`, the fraction of individual profile blocks passing the linearity criterion, is reported for diagnostic purposes only and does not affect `check_tc`.
+
+This avoids preferential rejection of highly conductive materials, for which temperature fluctuations can be large relative to the mean temperature gradient.
+
 ## Quality and backend
 
 Verify a steady flux and a resolved gradient, compare sampling windows and system lengths, and inspect anisotropy and uncertainty over independent cells. {py:class}`radonpy.sim.preset.tc.NEMD_Langevin` applies hot/cold thermostat regions; {py:class}`radonpy.sim.preset.tc.EMD_GK` uses equilibrium correlations. These presets generate LAMMPS input.
