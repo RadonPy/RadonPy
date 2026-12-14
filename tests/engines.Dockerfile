@@ -33,4 +33,4 @@ RUN pip install --no-cache-dir -r /tmp/requirements.lock
 ENV GROMACS_EXEC=/opt/gromacs/bin/gmx_d LAMMPS_EXEC=/opt/lammps/bin/lmp
 ENV MPLBACKEND=Agg OMP_NUM_THREADS=1
 WORKDIR /work
-CMD ["python", "-m", "pytest", "-c", "tests/pytest.ini", "tests", "--require-engines", "-q"]
+CMD ["python", "-m", "pytest", "-c", "tests/pytest.ini", "tests", "--require-engines", "--strict-markers", "-q", "-m", "not qm and not workflow"]

@@ -666,6 +666,10 @@ class NEMD_MP_Analyze(lammps.Analyze):
         Updates property and convergence tables on the analyzer. The gradient
         and heat-flux fits use the specified positional interval on their
         respective output series. Saves CSV and diagnostic plots when enabled.
+
+        The temperature-gradient acceptance flag is based on the
+        time-averaged temperature profile. Per-profile acceptance
+        statistics are reported as diagnostic information only.
         """
         if save:
             save_dir = os.path.join(os.path.dirname(self.log_file), save_name)
@@ -730,10 +734,13 @@ class NEMD_MP_Analyze(lammps.Analyze):
             Minimum coefficient of determination for the fitted mean profile.
             Default is ``0.98``.
         threshold_r2_i : float
-            Minimum coefficient of determination used in per-profile checks.
-            Default is ``0.95``.
+            Minimum coefficient of determination used in
+            per-profile checks for the diagnostic acceptance
+            fraction. Default is ``0.95``.
         threshold_rate : float
-            Minimum fraction of accepted profile blocks. Default is ``0.667``.
+            Retained for backward compatibility. This parameter
+            no longer affects the overall gradient acceptance
+            flag. Default is ``0.667``.
         printout : bool
             Enable printout when true. Default is ``False``.
         save : str or None
@@ -752,13 +759,22 @@ class NEMD_MP_Analyze(lammps.Analyze):
         Returns
         -------
         dict
-            Temperature gradient in K/m, fit statistics, and a per-frame
-            acceptance fraction.
+            Temperature gradient in K/m, fit statistics,
+            the mean-profile acceptance flag (``Tgrad_check``),
+            and the diagnostic per-profile acceptance fraction
+            (``Tgrad_rate``).
 
         Notes
         -----
-        The overall flag combines fit thresholds on the mean profile with the
-        fraction of per-block fits that pass.
+        The overall acceptance flag (``Tgrad_check``) is determined solely
+        by the linearity of the time-averaged temperature profile in both
+        directions. The per-profile acceptance fraction (``Tgrad_rate``)
+        is retained for diagnostic purposes only.
+
+        At a given heat flux, highly conductive materials exhibit smaller
+        temperature gradients. Applying a fixed per-profile acceptance
+        threshold may therefore preferentially reject materials with high
+        thermal conductivity due to thermal fluctuations.
         """   
         tgrads = []
         nchunk = 0
@@ -874,8 +890,8 @@ class NEMD_MP_Analyze(lammps.Analyze):
         grad_data_i_df = pd.DataFrame(grad_data_i,
                             columns=['grad_check', 'grad_ave', 'grad1', 'r21', 'p1', 'se1', 'grad2', 'r22', 'p2', 'se2'])
         grad_data['Tgrad_rate'] = grad_data_i_df['grad_check'].sum() / n_data
-        if grad_data['Tgrad_rate'] < threshold_rate:
-            grad_data['Tgrad_check'] = False
+        # if grad_data['Tgrad_rate'] < threshold_rate:
+        #     grad_data['Tgrad_check'] = False
 
         return grad_data
 

@@ -33,6 +33,11 @@ TEST_REPORT.md
 /docs/docstrings/
 /docs/phase*/
 
+# Internal test development records
+/tests/coverage_matrix.md
+/tests/internal/
+/tests/release_profiles/local/
+
 # RadonPy runtime files
 /timer.dat
 
