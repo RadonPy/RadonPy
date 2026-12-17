@@ -150,7 +150,7 @@ def connect_mols(mol1, mol2, bond_length=1.5, dihedral=np.pi, random_rot=False, 
 
     # Set atomic coordinate
     for i in range(mol2.GetNumAtoms()):
-        mol.GetConformer(0).SetAtomPosition(i+mol1_n, Geom.Point3D(mol2_coord_rot[i, 0], mol2_coord_rot[i, 1], mol2_coord_rot[i, 2]))
+        mol.GetConformer(confId1).SetAtomPosition(i+mol1_n, Geom.Point3D(mol2_coord_rot[i, 0], mol2_coord_rot[i, 1], mol2_coord_rot[i, 2]))
 
     # Set atomic charge
     for charge in charge_list:
