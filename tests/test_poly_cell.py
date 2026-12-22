@@ -5,6 +5,20 @@ from rdkit import Chem
 from radonpy.core import calc, poly, utils
 
 
+@pytest.mark.parametrize('conf_id', [0, 1])
+def test_polymerize_mols_connects_selected_conformer(conf_id):
+    from rdkit.Chem import AllChem, rdMolTransforms
+
+    monomer = utils.mol_from_smiles('*CCCC*')
+    AllChem.EmbedMultipleConfs(monomer, numConfs=2, randomSeed=2026)
+    chain = poly.polymerize_mols(monomer, 3, confId=conf_id, bond_length=1.6)
+
+    conf = chain.GetConformer(conf_id)
+    lengths = [rdMolTransforms.GetBondLength(conf, b.GetBeginAtomIdx(), b.GetEndAtomIdx())
+               for b in chain.GetBonds() if b.HasProp('new_bond')]
+    assert lengths == pytest.approx([1.6, 1.6])
+
+
 @pytest.mark.parametrize('counts', [(1, 1, 1), (2, 3, 4)], ids=['identity', 'rectangular-24'])
 def test_supercell_bounds_translations_and_density(molecule, counts):
     molecule.cell = utils.Cell(5, -5, 8, 2, 3, -8)
