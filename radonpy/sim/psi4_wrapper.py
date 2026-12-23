@@ -407,9 +407,17 @@ class Psi4w():
             self.error_flag = True
 
         except BaseException as e:
-            self._fin_psi4()
-            self.error_flag = True
-            utils.radon_print('Error termination of psi4 optimization. %s' % e, level=3)
+            # optking raises its own error, not OptimizationConvergenceError, when no dynamic_level is left
+            if ignore_conv_error and 'Maximum dynamic_level reached' in str(e):
+                utils.radon_print('Psi4 optimization convergence error. %s' % e, level=2)
+                # The error carries no wfn, so take the last computed energy and geometry
+                energy = psi4.variable('CURRENT ENERGY')
+                coord = pmol.geometry().to_array() * const.bohr2ang
+                self.error_flag = True
+            else:
+                self._fin_psi4()
+                self.error_flag = True
+                utils.radon_print('Error termination of psi4 optimization. %s' % e, level=3)
 
         self._fin_psi4()
 
