@@ -423,7 +423,7 @@ def remove_atom(mol, idx, angle_fix=False):
 
                 if max(dih_idx) < idx:
                     key = '%i,%i,%i,%i' % (dih.a, dih.b, dih.c, dih.d)
-                    dihedrals_copy.append(dih)
+                    dihedrals_copy[key] = dih
                 else:
                     idx_a = dih.a if dih.a < idx else dih.a-1
                     idx_b = dih.b if dih.b < idx else dih.b-1
@@ -445,13 +445,13 @@ def remove_atom(mol, idx, angle_fix=False):
                     continue
 
                 if max(ang_idx) < idx:
-                    key = '%i,%i,%i,%i' % (ang.a, ang.b, ang.c, ang.d)
+                    key = '%i,%i,%i' % (angle.a, angle.b, angle.c)
                     angles_copy[key] = angle
                 else:
                     idx_a = angle.a if angle.a < idx else angle.a-1
                     idx_b = angle.b if angle.b < idx else angle.b-1
                     idx_c = angle.c if angle.c < idx else angle.c-1
-                    key = '%i,%i,%i,%i' % (idx_a, idx_b, idx_c)
+                    key = '%i,%i,%i' % (idx_a, idx_b, idx_c)
                     angles_copy[key] = Angle(
                                             a=idx_a,
                                             b=idx_b,
